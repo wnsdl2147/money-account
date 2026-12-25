@@ -730,7 +730,7 @@ function vPlan(){
     const BA=allocInv(p)?invByAsset(Y):null,m2=v=>Math.round(num(v)/1e4).toLocaleString('ko-KR');
     return `<div class="kv" style="margin-top:10px"><div><span>전년도 말 투자자산 · ${prev}</span><b class="num">${won(st.start)}</b></div><div><span>예상 투자 수익</span><b class="num ${cls(st.ret)}">${pm(st.ret)}</b></div><div><span>연말 투자자산 (예상)</span><b class="num">${won(st.end)}</b></div></div>
     ${BA&&BA.length?`<h3 style="font-size:14px;margin:14px 0 4px">자산별 연말 예상 <span class="mute" style="font-weight:400;font-size:12px">단위: 만 원</span></h3><table class="tbl" style="min-width:0;font-size:13px"><tr><th>자산</th><th>연초</th><th>${Y}년 넣을 돈</th><th>연말 예상</th></tr>${BA.map(r=>`<tr><td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</td><td class="num">${m2(r.ys)}</td><td class="num">${r.add?'+'+m2(r.add):'–'}</td><td class="num"><b>${m2(r.end)}</b></td></tr>`).join('')}<tr class="cur"><td>합계</td><td class="num">${m2(BA.reduce((a,r)=>a+r.ys,0))}</td><td class="num">+${m2(BA.reduce((a,r)=>a+r.add,0))}</td><td class="num"><b>${m2(BA.reduce((a,r)=>a+r.end,0))}</b></td></tr></table>`:''}`})()}
-  <p class="note">${allocInv(p)?'투자금액은 <b>월별 계획표에서 투자 그룹 자산에 배분한 금액</b>이에요. CMA·적금처럼 투자 그룹이 아닌 자산에 넣은 돈은 빠져요.':(p.invest||[]).some(v=>num(v)>0)?'월별 투자금액을 직접 정했어요.':'투자금액을 따로 정하지 않아서 수입 × 목표 투자율로 계산했어요.'} 투자자산은 자산 탭의 투자 그룹(주식 평가액 + 예수금) 기준이에요. 전년도 말 잔액은 그 해 12월 기록으로 자동 업데이트되고, 수익은 여기에 매달 투자금을 더하며 월 복리로 계산해요.</p>${p.note?`<p class="note">${esc(p.note)}</p>`:''}</section>`;
+  <p class="note">${allocInv(p)?'투자금액은 <b>월별 계획표에서 투자 그룹 자산에 배분한 금액</b>이에요. CMA·적금처럼 투자 그룹이 아닌 자산에 넣은 돈은 빠져요.':'월별 계획표에서 투자 자산에 배분하면 그 금액으로 계산해요. 아직 배분이 없어서 수입 × 목표 투자율로 계산했어요.'} 투자자산은 자산 탭의 투자 그룹(주식 평가액 + 예수금) 기준이에요. 전년도 말 잔액은 그 해 12월 기록으로 자동 업데이트되고, 수익은 여기에 매달 투자금을 더하며 월 복리로 계산해요.</p>${p.note?`<p class="note">${esc(p.note)}</p>`:''}</section>`;
   const mw=v=>{const x=Math.round(num(v)/1e4);return x.toLocaleString('ko-KR')};
   const AL=p.alloc||[],asum=Array(12).fill(0);AL.forEach(r=>(r.amounts||[]).forEach((v,i)=>{if(i<12)asum[i]+=num(v)}));
   const anm=r=>{const a=S.assets.get(r.assetId);return a?a.name:(r.name||'삭제된 자산')};
@@ -1123,16 +1123,12 @@ function pBigForm(id){
   });
 }
 function pRateForm(){
-  const p=planOf(S.year)||emptyPlan(),cur=invContrib(p);
+  const p=planOf(S.year)||emptyPlan();
   openSheet(`${S.year}년 투자 계획`,`<div class="f2"><div class="f"><label>목표 투자율 (%)</label><input id="pr-r" inputmode="decimal" value="${p.investRate||''}" placeholder="예: 50"></div><div class="f"><label>예상 수익률 (연 %)</label><input id="pr-y" inputmode="decimal" value="${p.returnRate||''}" placeholder="예: 7"></div></div>
-  ${allocInv(p)?'<p class="note">월별 계획표에 투자 자산 배분이 있어서, 예상 투자금액은 그 배분으로 계산해요. 아래 칸은 배분을 모두 지웠을 때만 쓰여요.</p>':''}<div class="f"><label>월별 예상 투자금액</label></div>${monthGrid('pv',(p.invest||[]).some(v=>num(v)>0)?(p.invest||[]).map(num):planCalc(p).inc.map(v=>Math.round(v*num(p.investRate)/100)))}
-  <button class="btn full" type="button" id="pr-auto" style="margin-top:8px">수입 × 목표 투자율로 다시 채우기</button>
   <div class="f"><label>메모</label><input id="pr-n" value="${esc(p.note)}" maxlength="80" placeholder="예: 2월 차 구매"></div>
-  <p class="note">수익률은 손실을 예상하면 음수로도 넣을 수 있어요.</p><div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{
-    mount(rt){fmtInput(rt);wireFill(rt);$('#pr-auto').addEventListener('click',()=>{const r=num(val('pr-r')),inc=planCalc(p).inc;for(let i=0;i<12;i++)document.getElementById('pv'+i).value=fmt(Math.round(inc[i]*r/100))})},
+  <p class="note">투자금액은 월별 계획표에서 투자 자산에 배분한 금액으로 계산해요. 목표 투자율은 계획 저축과 비교하는 기준이에요. 수익률은 손실을 예상하면 음수로도 넣을 수 있어요.</p><div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{
     save(){const r=num(val('pr-r')),y=parseFloat(val('pr-y'))||0;if(r<0||r>100)return toast('투자율은 0~100 사이로 입력해 주세요.');if(y<-100||y>100)return toast('수익률을 확인해 주세요.');
-      const inv=readGrid('pv'),auto=planCalc(p).inc.map(v=>Math.round(v*r/100)),same=inv.every((v,i)=>Math.abs(v-auto[i])<1);
-      return savePlan({...p,investRate:r,returnRate:y,invest:same?[]:inv,note:val('pr-n').trim()},'저장했어요.')}});
+      return savePlan({...p,investRate:r,returnRate:y,invest:[],note:val('pr-n').trim()},'저장했어요.')}});
 }
 function catForm(){
   const c=JSON.parse(JSON.stringify(S.settings.cats)),cg=JSON.parse(JSON.stringify(S.settings.catGroups||{}));let tab='expense';
