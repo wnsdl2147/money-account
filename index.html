@@ -284,6 +284,7 @@ const annCats=a=>a?[...new Set((a.items||[]).flatMap(i=>i.cats||[]))]:[];
 const autoIrr=(t,a)=>!!a&&(annCats(a).includes(t.category)||(!!a.assetId&&t.assetId===a.assetId));
 const isIrr=(t,a)=>t.type==='expense'&&(t.irr===true||(t.irr!==false&&autoIrr(t,a)));
 const bSpent=(ym,b)=>{const a=annualFor(ym.slice(0,4));return monthTx(ym).filter(t=>t.type==='expense'&&!((b&&b.exclude)||[]).includes(t.category)&&!isIrr(t,a)).reduce((s,t)=>s+num(t.amount),0)};
+const mCatSpent=ym=>{const a=annualFor(ym.slice(0,4)),m={};for(const t of monthTx(ym))if(t.type==='expense'&&!isIrr(t,a))m[t.category]=(m[t.category]||0)+num(t.amount);return m};
 function annStats(y,a){const L=yearTx(y).filter(t=>isIrr(t,a)),sm=X=>X.reduce((s,t)=>s+num(t.amount),0),mc=new Set(annCats(a));
   const ids=new Set((a.items||[]).map(i=>i.id)),inItem=(t,it)=>t.irrItem&&ids.has(t.irrItem)?t.irrItem===it.id:(it.cats||[]).includes(t.category);
   const items=(a.items||[]).map(it=>({...it,sp:sm(L.filter(t=>inItem(t,it)))}));
@@ -455,6 +456,8 @@ function vBudget(){
     ${isCur&&left>0?`<p class="note">남은 ${D-day+1}일 동안 하루 <b class="num" style="color:var(--ink)">${won(left/(D-day+1))}</b>씩 쓸 수 있어요.</p>`:''}
     ${(b.exclude||[]).length?`<p class="note">예산에서 빼고 계산: ${esc(b.exclude.join(', '))}</p>`:''}${annualFor(y)?`<p class="note">'비정기 예산으로 기록'에 체크한 지출은 월 예산에서 빼고 아래 비정기 예산에서 따로 계산해요.</p>`:''}${b.own&&b.memo?`<p class="note">메모: ${esc(b.memo)}</p>`:''}
     <div class="btns" style="margin-top:12px"><button class="btn pri" data-act="bedit">${b.own?'예산 수정':'이 달 예산 따로 정하기'}</button></div></section>`;
+    const gs=(b.groups||[]).filter(g=>num(g.amount)>0),mc=mCatSpent(ym);
+    if(gs.length)h+=`<section class="card"><h2>묶음 예산 <button class="lk" data-act="bedit">수정</button></h2>${gs.map(g=>{const s2=(g.cats||[]).reduce((s,c)=>s+(mc[c]||0),0),p2=s2/num(g.amount)*100,l2=num(g.amount)-s2;return `<div class="cb"><div class="cb-h"><span>${esc(g.name||'묶음')}</span><span class="num ${p2>100?'up':''}">${won(s2)} / ${won(g.amount)}</span></div><div class="track"><i class="${p2>100?'over':''}" style="width:${Math.min(p2,100)}%"></i></div><div class="cb-h" style="margin-top:4px;font-size:12px"><span class="mute" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((g.cats||[]).map(c=>mc[c]?`${c} ${short(mc[c])}`:c).join(' · ')||'카테고리 없음')}</span><span class="num ${l2<0?'up':''}" style="flex:none">${l2<0?'초과 '+won(-l2):'남은 '+won(l2)}</span></div></div>`}).join('')}</section>`;
     const ct=Object.fromEntries(catTotals(monthTx(ym),'expense')),bc=Object.entries(b.cats||{}).filter(([,v])=>num(v)>0);
     if(bc.length)h+=`<section class="card"><h2>카테고리 예산</h2>${bc.map(([c,v])=>{const s2=ct[c]||0,p2=s2/num(v)*100;return `<div class="cb"><div class="cb-h"><span>${esc(c)}</span><span class="num ${p2>100?'up':''}">${won(s2)} / ${won(v)}</span></div><div class="track"><i class="${p2>100?'over':''}" style="width:${Math.min(p2,100)}%"></i></div></div>`}).join('')}</section>`;
   }
@@ -742,20 +745,26 @@ function aForm(id){
   });
 }
 function bForm(){
-  const ym=S.ym,cur=budgetFor(ym)||{total:0,cats:{},exclude:[],memo:''},own=!!S.budgets.get(ym),p=planOf(ym.slice(0,4));let ex=[...(cur.exclude||[])];
+  const ym=S.ym,cur=budgetFor(ym)||{total:0,cats:{},exclude:[],memo:''},own=!!S.budgets.get(ym),p=planOf(ym.slice(0,4));let ex=[...(cur.exclude||[])],grps=(cur.groups||[]).map(g=>({id:g.id||nid(),name:g.name||'',amount:num(g.amount),cats:[...(g.cats||[])]}));
   const liv=p?num(p.living[+ym.slice(5)-1]):0;
   openSheet(`${ymLabel(ym)} 예산`,`<div class="f"><label>한 달 전체 예산</label><input id="b-total" class="amt num" inputmode="numeric" data-money value="${moneyVal(cur.total)}" placeholder="0"></div>
   ${liv?`<button class="btn full" type="button" id="b-plan">계획의 생활비 ${won(liv)} 가져오기</button>`:''}
   <div class="f"><label>예산에서 빼고 계산할 카테고리 (예: 따로 계획한 여행)</label><div class="chips" id="b-ex"></div></div>
   <div class="f"><label>메모</label><input id="b-memo" value="${esc(own?cur.memo||'':'')}" placeholder="예: 이사 + 휴대폰" maxlength="60"></div>
+  <div class="f"><label>묶음 예산 (여러 카테고리를 합쳐서 한도 정하기)</label><div id="b-grp"></div><button class="btn full" type="button" id="b-gadd">+ 묶음 추가</button></div>
   <p class="note">카테고리 예산은 필요한 것만 입력하세요.</p>
   ${S.settings.cats.expense.map(c=>`<div class="mrow"><span>${esc(c)}</span><input data-bc="${esc(c)}" class="num" inputmode="numeric" data-money value="${moneyVal((cur.cats||{})[c])}" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div>`).join('')}
   <div class="btns" style="margin-top:12px">${own?`<button class="btn dng" data-sact="del">이 달 예산 지우기</button>`:''}<button class="btn pri" data-sact="save">저장</button></div>`,{
     mount(r){fmtInput(r);const paint=()=>{$('#b-ex').innerHTML=S.settings.cats.expense.map(c=>`<button type="button" class="chip ${ex.includes(c)?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')};paint();
       $('#b-ex').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){const c=b.dataset.c;ex=ex.includes(c)?ex.filter(x=>x!==c):[...ex,c];paint()}});
-      const bp=$('#b-plan');if(bp)bp.addEventListener('click',()=>{$('#b-total').value=fmt(liv)})},
+      const bp=$('#b-plan');if(bp)bp.addEventListener('click',()=>{$('#b-total').value=fmt(liv)});
+      const gb=$('#b-grp'),pg=()=>{gb.innerHTML=grps.map((g,i)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px"><div class="f2"><input data-gn="${i}" value="${esc(g.name)}" placeholder="이름 (예: 자기계발)" maxlength="20" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"><input data-ga="${i}" class="num" inputmode="numeric" data-money value="${moneyVal(g.amount)}" placeholder="한 달 금액" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div><div class="chips" style="margin-top:8px">${S.settings.cats.expense.map(c=>`<button type="button" class="chip ${g.cats.includes(c)?'on':''}" data-gi="${i}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div><div style="text-align:right;margin-top:6px"><button type="button" class="lk" data-gd="${i}" style="background:none;border:0;color:var(--brick);cursor:pointer;min-height:36px">이 묶음 삭제</button></div></div>`).join('');fmtInput(gb)};pg();
+      gb.addEventListener('input',e=>{const t=e.target;if(t.dataset.gn!=null)grps[+t.dataset.gn].name=t.value;if(t.dataset.ga!=null)grps[+t.dataset.ga].amount=num(t.value)});
+      gb.addEventListener('click',e=>{const c=e.target.closest('[data-gi]');if(c){const g=grps[+c.dataset.gi],k=c.dataset.c;g.cats=g.cats.includes(k)?g.cats.filter(x=>x!==k):[...g.cats,k];c.classList.toggle('on');return}const d=e.target.closest('[data-gd]');if(d){grps.splice(+d.dataset.gd,1);pg()}});
+      $('#b-gadd').addEventListener('click',()=>{grps.push({id:nid(),name:'',amount:0,cats:[]});pg()})},
     async save(){const cats={};document.querySelectorAll('#shb input[data-bc]').forEach(i=>{const v=num(i.value);if(v>0)cats[i.dataset.bc]=v});const total=num(val('b-total'));if(!(total>0))return toast('전체 예산을 입력해 주세요.');
-      try{await put('budgets',ym,{total,cats,exclude:ex,memo:val('b-memo').trim()});closeSheet();toast('예산을 저장했어요.')}catch(e){fail(e)}},
+      const groups=grps.filter(g=>g.amount>0&&g.cats.length).map(g=>({id:g.id,name:g.name.trim()||g.cats.slice(0,2).join('·'),amount:g.amount,cats:g.cats}));if(grps.some(g=>(g.amount>0)!==(g.cats.length>0)))return toast('묶음마다 금액과 카테고리를 함께 정해 주세요.');
+      try{await put('budgets',ym,{total,cats,exclude:ex,memo:val('b-memo').trim(),groups});closeSheet();toast('예산을 저장했어요.')}catch(e){fail(e)}},
     async del(){try{await del('budgets',ym);closeSheet();toast('지웠어요. 직전 달 예산을 이어서 써요.')}catch(e){fail(e)}}
   });
 }
