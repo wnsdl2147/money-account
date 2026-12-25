@@ -91,6 +91,7 @@ main{max-width:760px;margin:0 auto;padding:14px max(4vw,16px) calc(120px + env(s
 .track .pace{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--brick);opacity:.7}
 .bt{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px;gap:8px;flex-wrap:wrap}
 .cb{margin:12px 0}
+.cbb{display:block;width:100%;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}.cbb .chev{color:var(--mute);margin-left:2px}
 .cb-h{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:5px}
 .cb-h span:last-child{color:var(--mute)}
 .li{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
@@ -345,7 +346,19 @@ function barChart(svg,labels,series,stacked,o={}){
   fill();
   const ro=new ResizeObserver(draw);ro.observe(svg);OBS.push(ro);
 }
-const bars=(rows,total,cls='')=>rows.map(([k,v])=>{const p=total?v/total*100:0;return `<div class="cb"><div class="cb-h"><span>${esc(k)}</span><span class="num">${won(v)} · ${p.toFixed(1)}%</span></div><div class="track"><i class="${cls}" style="width:${Math.min(p,100)}%"></i></div></div>`}).join('');
+const bars=(rows,total,cls='',o)=>rows.map(([k,v])=>{const p=total?v/total*100:0,tag=o?'button':'div',at=o?` type="button" data-act="catd" data-v="${esc(k)}" data-t="${o.type}" data-p="${o.p}"`:'';return `<${tag} class="cb${o?' cbb':''}"${at}><div class="cb-h"><span>${esc(k)}${o?' <span class="chev">›</span>':''}</span><span class="num">${won(v)} · ${p.toFixed(1)}%</span></div><div class="track"><i class="${cls}" style="width:${Math.min(p,100)}%"></i></div></${tag}>`}).join('');
+function catDetail(type,cat,per){
+  const yr=per.length===4,L=(yr?yearTx(+per):monthTx(per)).filter(t=>t.type===type&&(t.category||'기타')===cat).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at||0)-(a.at||0));
+  const tot=L.reduce((s2,t)=>s2+num(t.amount),0),all=(yr?yearTx(+per):monthTx(per)).filter(t=>t.type===type).reduce((s2,t)=>s2+num(t.amount),0);
+  const per2=yr?`${per}년`:ymLabel(per);let body='';
+  if(yr){const by={};L.forEach(t=>{const m=t.date.slice(0,7);(by[m]=by[m]||[]).push(t)});
+    body=Object.keys(by).sort().reverse().map(m=>`<div class="bt" style="margin:14px 0 2px;font-size:13px;color:var(--mute)"><b style="color:var(--ink)">${+m.slice(5)}월</b><span class="num">${by[m].length}건 · ${won(by[m].reduce((s2,t)=>s2+num(t.amount),0))}</span></div>`+by[m].map(txRow).join('')).join('')}
+  else body=L.map(txRow).join('');
+  const memo={};L.forEach(t=>{const k=(t.memo||'').trim();if(k)memo[k]=(memo[k]||0)+num(t.amount)});const mt=Object.entries(memo).sort((a,b)=>b[1]-a[1]);
+  openSheet(`${per2} ${cat}`,`<div class="kv"><div><span>합계</span><b class="num ${type==='income'?'inc':''}">${won(tot)}</b></div><div><span>건수</span><b class="num">${L.length}건</b></div><div><span>${type==='income'?'수입':'지출'} 중 비중</span><b class="num">${all?(tot/all*100).toFixed(1)+'%':'—'}</b></div>${yr?`<div><span>월평균</span><b class="num">${won(tot/(per===today().slice(0,4)?+today().slice(5,7):12))}</b></div>`:''}</div>
+  ${mt.length>1?`<h3 style="font-size:14px;margin:16px 0 0">메모별 합계</h3>${bars(mt.slice(0,8),tot,type==='income'?'blue':'')}`:''}
+  <h3 style="font-size:14px;margin:16px 0 4px">내역</h3>${body||'<div class="empty">기록이 없어요.</div>'}<p class="note">항목을 누르면 고칠 수 있어요.</p>`);
+}
 
 /* ---------- 포트폴리오: 추이·비중·배당·세금 ---------- */
 const DIV_START='2027-01-01';
@@ -586,7 +599,7 @@ function vHome(){
     h+=`<section class="card"><h2>카테고리 예산 <button class="lk" data-view="budget">예산 탭</button></h2>`+withB.map(([c,v])=>{const s=ct[c]||0,p=s/num(v)*100;return `<div class="cb"><div class="cb-h"><span>${esc(c)}</span><span class="num ${p>100?'up':''}">${won(s)} / ${short(num(v))}</span></div><div class="track"><i class="${p>100?'over':''}" style="width:${Math.min(p,100)}%"></i></div></div>`}).join('')+`</section>`;
   }else if(exp>0){
     const top=catTotals(L,'expense').slice(0,5);
-    h+=`<section class="card"><h2>많이 쓴 카테고리 <button class="lk" data-view="stats">통계</button></h2>${bars(top,exp)}</section>`;
+    h+=`<section class="card"><h2>많이 쓴 카테고리 <button class="lk" data-view="stats">통계</button></h2>${bars(top,exp,'',{type:'expense',p:S.ym})}</section>`;
   }
   const rec=L.sort((a,b)=>b.date.localeCompare(a.date)||num(b.created)-num(a.created)).slice(0,6);
   h+=`<section class="card"><h2>최근 내역 <button class="lk" data-view="list">전체</button></h2>${rec.length?rec.map(txRow).join(''):`<div class="empty">이 달 기록이 아직 없어요.<br>오른쪽 아래 + 버튼으로 첫 기록을 남겨보세요.</div>`}</section>`;
@@ -748,8 +761,8 @@ function vStats(){
   h+=`<section class="card"><h2>월별 수입·지출 <span class="lk">${isM?'최근 12개월':S.year+'년'}</span></h2><div class="fig"><svg id="mc" role="img" aria-label="월별 수입과 지출 막대그래프"></svg></div><div class="leg"><span><i style="background:var(--blue)"></i>수입</span><span><i style="background:var(--ink)"></i>지출</span></div><div class="ctip" id="mc-tip"></div></section>`;
   h+=`<section class="card"><h2>월별 자산 <span class="lk">${isM?'최근 12개월':S.year+'년'} · 월말 기준</span></h2><div class="fig"><svg id="ac" role="img" aria-label="월별 자산 막대그래프"></svg></div><div class="leg"><span><i style="background:var(--ink)"></i>현금·저축</span><span><i style="background:var(--brick)"></i>주식 평가액</span></div><div class="ctip" id="ac-tip"></div><p class="note">막대를 누르면 그 달의 금액이 보여요. 지난달까지는 매달 말 저장된 값, 이번 달은 지금 잔액과 주식 평가액이에요.</p></section>`;
   const ce=catTotals(L,'expense'),ci=catTotals(L,'income');
-  h+=`<section class="card"><h2>카테고리별 지출</h2>${ce.length?bars(ce,exp):'<div class="empty">지출 기록이 없어요.</div>'}</section>`;
-  if(ci.length)h+=`<section class="card"><h2>카테고리별 수입</h2>${bars(ci,inc,'blue')}</section>`;
+  h+=`<section class="card"><h2>카테고리별 지출</h2>${ce.length?bars(ce,exp,'',{type:'expense',p:isM?S.ym:String(S.year)}):'<div class="empty">지출 기록이 없어요.</div>'}</section>`;
+  if(ci.length)h+=`<section class="card"><h2>카테고리별 수입</h2>${bars(ci,inc,'blue',{type:'income',p:isM?S.ym:String(S.year)})}</section>`;
   h+=`<section class="card"><h2>내보내기</h2><div class="btns"><button class="btn pri" data-act="exp" data-v="${isM?'month':'year'}">${isM?ymLabel(S.ym):S.year+'년'} 엑셀</button><button class="btn" data-act="exp" data-v="${isM?'year':'month'}">${isM?S.ym.slice(0,4)+'년 전체':ymLabel(curYM())} 엑셀</button></div><div class="btns" style="margin-top:8px"><button class="btn" data-act="backup">전체 백업 (JSON)</button></div><p class="note">엑셀에는 요약, 카테고리별 합계·예산, 거래 내역, 자산 잔액, 주식 보유·매매·배당, 순자산이 시트별로 들어가요.</p></section>`;
   return h;
 }
@@ -1290,6 +1303,7 @@ document.addEventListener('click',e=>{
   if(a==='mode'){S.mode=b.dataset.v;if(S.mode==='year')S.year=+S.ym.slice(0,4);return draw()}
   if(a==='addtx')return txForm();
   if(a==='edittx')return txForm(S.tx.get(id));
+  if(a==='catd')return catDetail(b.dataset.t,b.dataset.v,b.dataset.p);
   if(a==='addasset')return assetForm();
   if(a==='editasset')return assetForm(S.assets.get(id));
   if(a==='addgoal')return goalForm();
