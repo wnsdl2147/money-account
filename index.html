@@ -168,6 +168,7 @@ nav button.on{color:var(--ink);font-weight:700}
 .mrow{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line);gap:10px}
 .mrow input{max-width:150px;text-align:right}
 .mg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mg label{font-size:12px;color:var(--mute)}.mg input{width:100%;min-height:42px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px;font-size:16px;text-align:right}
+.tbl.sk th:first-child,.tbl.sk td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}.tbl tr[data-act]{cursor:pointer}.tbl tr[data-act]:active td{background:var(--soft)}.tbl th.an{white-space:normal;font-size:11px;line-height:1.25;min-width:64px;vertical-align:bottom}
 .tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}.tbl th,.tbl td{padding:8px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}.tbl th:first-child,.tbl td:first-child{text-align:left}.tbl th{color:var(--mute);font-weight:500;border-top:0}.tbl tr.cur td{font-weight:700}
 #toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
@@ -711,8 +712,14 @@ function vPlan(){
     return `<div class="kv" style="margin-top:10px"><div><span>전년도 말 투자자산 · ${prev}</span><b class="num">${won(st.start)}</b></div><div><span>예상 투자 수익</span><b class="num ${cls(st.ret)}">${pm(st.ret)}</b></div><div><span>연말 투자자산 (예상)</span><b class="num">${won(st.end)}</b></div></div>`})()}
   <p class="note">${(p.invest||[]).some(v=>num(v)>0)?'월별 투자금액을 직접 정했어요.':'투자금액을 따로 정하지 않아서 수입 × 목표 투자율로 계산했어요.'} 투자자산은 자산 탭의 투자 그룹(주식 평가액 + 예수금) 기준이에요. 전년도 말 잔액은 그 해 12월 기록으로 자동 업데이트되고, 수익은 여기에 매달 투자금을 더하며 월 복리로 계산해요.</p>${p.note?`<p class="note">${esc(p.note)}</p>`:''}</section>`;
   const mw=v=>{const x=Math.round(num(v)/1e4);return x.toLocaleString('ko-KR')};
-  let rows='';for(let i=0;i<12;i++){const k=`${Y}-${pad(i+1)}`,past=k<=cy;rows+=`<tr class="${k===cy?'cur':''}"><td>${i+1}월</td><td class="num">${mw(c.inc[i])}</td><td class="num">${mw(c.exp[i])}</td><td class="num">${mw(c.sav[i])}</td><td class="num ${past?(act[i].inc-act[i].exp<c.sav[i]?'up':'down'):''}">${past?mw(act[i].inc-act[i].exp):''}</td></tr>`}
-  h+=`<section class="card"><h2>월별 계획표 <span class="lk">단위: 만 원</span></h2><div class="scroll"><table class="tbl" style="min-width:0;font-size:13px"><tr><th>월</th><th>수입</th><th>지출</th><th>계획 저축</th><th>실제 저축</th></tr>${rows}<tr class="cur"><td>합계</td><td class="num">${mw(I)}</td><td class="num">${mw(E)}</td><td class="num">${mw(Sv)}</td><td class="num">${upto?mw(act.slice(0,upto).reduce((s2,x)=>s2+x.inc-x.exp,0)):''}</td></tr></table></div><p class="note">수입은 예상 수입, 지출은 계획 지출이에요. 실제 저축 = 그 달 실제 수입 − 실제 지출. 빨강은 계획보다 적게 모은 달이에요.</p></section>`;
+  const AL=p.alloc||[],asum=Array(12).fill(0);AL.forEach(r=>(r.amounts||[]).forEach((v,i)=>{if(i<12)asum[i]+=num(v)}));
+  const anm=r=>{const a=S.assets.get(r.assetId);return a?a.name:(r.name||'삭제된 자산')};
+  const desc=am=>{const nz=(am||[]).map((v,j)=>num(v)?j+1:0).filter(Boolean);const same=nz.length===12&&new Set(am.map(num)).size===1;return same?'매달 '+won(am[0]):nz.length>4?nz.length+'개월':nz.length?nz.join('·')+'월':'금액 없음'};
+  h+=`<section class="card"><h2>저축·투자 배분 <button class="lk" data-act="palloc" data-v="-1">+ 자산 추가</button></h2>${AL.map((r,i)=>`<button class="li" data-act="palloc" data-v="${i}"><span class="m" style="min-width:0"><span class="t" style="display:block">${esc(anm(r))}</span><span class="s num" style="display:block">${desc(r.amounts)}</span></span><span class="a num" style="flex:none">${won(sum12(r.amounts||[]))}</span></button>`).join('')||'<div class="empty">계획 저축을 어느 통장·계좌에 얼마씩 넣을지 정해 보세요.<br>예: ISA 154만, 연금 34만, 청년적금 50만</div>'}
+  ${AL.length?`<div class="bt num"><span>연 배분 합계</span><b>${won(sum12(asum))}</b></div><div class="bt num"><span>계획 저축 중 남는 돈 (미배분)</span><b class="${Sv-sum12(asum)<0?'up':''}">${won(Sv-sum12(asum))}</b></div>`:''}</section>`;
+  let rows='';for(let i=0;i<12;i++){const k=`${Y}-${pad(i+1)}`,past=k<=cy,un=c.sav[i]-asum[i];rows+=`<tr class="${k===cy?'cur':''}" data-act="pmonth" data-v="${i}"><td>${i+1}월</td><td class="num">${mw(c.inc[i])}</td><td class="num">${mw(c.exp[i])}</td><td class="num">${mw(c.sav[i])}</td>${AL.map(r=>`<td class="num">${num((r.amounts||[])[i])?mw(r.amounts[i]):'–'}</td>`).join('')}${AL.length?`<td class="num ${un<0?'up':''}">${mw(un)}</td>`:''}<td class="num ${past?(act[i].inc-act[i].exp<c.sav[i]?'up':'down'):''}">${past?mw(act[i].inc-act[i].exp):''}</td></tr>`}
+  const wide=AL.length?`min-width:${330+AL.length*72+64}px`:'min-width:0';
+  h+=`<section class="card"><h2>월별 계획표 <span class="lk">단위: 만 원</span></h2><div class="scroll"><table class="tbl sk" style="${wide};font-size:13px"><tr><th>월</th><th>수입</th><th>지출</th><th>계획 저축</th>${AL.map(r=>`<th class="an">${esc(anm(r))}</th>`).join('')}${AL.length?'<th class="an">미배분</th>':''}<th class="an">실제 저축</th></tr>${rows}<tr class="cur"><td>합계</td><td class="num">${mw(I)}</td><td class="num">${mw(E)}</td><td class="num">${mw(Sv)}</td>${AL.map(r=>`<td class="num">${mw(sum12(r.amounts||[]))}</td>`).join('')}${AL.length?`<td class="num">${mw(Sv-sum12(asum))}</td>`:''}<td class="num">${upto?mw(act.slice(0,upto).reduce((s2,x)=>s2+x.inc-x.exp,0)):''}</td></tr></table></div><p class="note">달을 누르면 그 달의 수입·생활비·배분 금액을 바로 고칠 수 있어요.${AL.length?' 표가 넓으면 옆으로 밀어서 보세요.':''} 수입은 예상 수입, 지출은 생활비와 큰 지출을 합친 계획 지출이에요. 실제 저축 = 그 달 실제 수입 − 실제 지출. 빨강은 계획보다 적게 모은 달이에요.</p></section>`;
   return h;
 }
 function vStats(){
@@ -1001,6 +1008,33 @@ function fillPlan(){
   const months=new Set(L.filter(t=>t.type==='expense').map(t=>t.date.slice(5,7))).size||1,avg=Math.round(sums(L).exp/months/1e4)*1e4;
   savePlan({...emptyPlan(),income,living:Array(12).fill(avg),note:`${py}년 실적으로 채움 (수입은 항목·월별 실적, 생활비는 월평균 지출)`},`${py}년 실적으로 채웠어요. 금액을 다듬어 주세요.`);
 }
+function pAllocForm(idx){
+  const p=planOf(S.year)||emptyPlan(),AL=p.alloc||[],isNew=idx<0,r=isNew?{id:nid(),assetId:'',amounts:Array(12).fill(0)}:{...AL[idx]};
+  openSheet(isNew?'배분할 자산 추가':'배분 수정',`<div class="f"><label>자산 (통장·계좌)</label><select id="pa-a">${assetOpts(r.assetId,'자산 선택')}</select></div>
+  <div class="f"><label>달마다 넣을 금액</label></div>${monthGrid('pa',r.amounts||[])}
+  <p class="note">자산 탭에 있는 통장·계좌 중에서 골라요. 같은 자산을 두 번 넣지 않아도, 달마다 금액을 다르게 넣을 수 있어요.</p>
+  <div class="btns" style="margin-top:12px">${isNew?'':delBtn}<button class="btn pri" data-sact="save">저장</button></div>`,{
+    mount(rt){fmtInput(rt);wireFill(rt)},
+    save(){const assetId=val('pa-a');if(!assetId)return toast('자산을 골라 주세요.');if(AL.some((x,k)=>x.assetId===assetId&&k!==idx))return toast('이미 있는 자산이에요. 그 줄을 눌러 고쳐 주세요.');
+      const L=[...AL],row={id:r.id,assetId,name:aName(assetId),amounts:readGrid('pa')};if(isNew)L.push(row);else L[idx]=row;return savePlan({...p,alloc:L},'저장했어요.')},
+    del(){const L=[...AL];L.splice(idx,1);return savePlan({...p,alloc:L},'삭제했어요.')}});
+}
+function pMonthForm(i){
+  const p=planOf(S.year)||emptyPlan(),m=i+1,AL=p.alloc||[],big=(p.big||[]).filter(b=>num(b.month)===m),bigT=big.reduce((s2,b)=>s2+num(b.amount),0);
+  const row=(label,id,v)=>`<div class="mrow"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(label)}</span><input id="${id}" class="num" inputmode="numeric" data-money value="${moneyVal(v)}" placeholder="0" style="min-height:44px;width:140px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;text-align:right"></div>`;
+  const hd=t=>`<div style="font-size:13px;color:var(--mute);margin:14px 0 2px;font-weight:600">${t}</div>`;
+  openSheet(`${S.year}년 ${m}월 계획`,`${hd('수입')}${(p.income||[]).map((r,k)=>row(r.name,'pm-i'+k,(r.amounts||[])[i])).join('')||'<p class="note">수입 항목이 없어요. 계획 탭의 수입 계획에서 추가해 주세요.</p>'}
+  ${hd('지출')}${row('생활비','pm-l',p.living[i])}${big.map(b=>`<div class="bt num" style="margin:6px 0"><span>큰 지출 · ${esc(b.name)}</span><span>${won(b.amount)}</span></div>`).join('')}${big.length?'<p class="note" style="margin-top:2px">큰 지출은 지출 계획에서 고쳐요.</p>':''}
+  ${hd('저축·투자 배분')}${AL.map((r,k)=>row(aName(r.assetId)||r.name||'자산','pm-a'+k,(r.amounts||[])[i])).join('')||'<p class="note">배분할 자산이 없어요. 계획 탭의 저축·투자 배분에서 추가해 주세요.</p>'}
+  <div class="kv" style="margin-top:14px" id="pm-sum"></div>
+  <div class="btns" style="margin-top:12px"><button class="btn pri" data-sact="save">저장</button></div>`,{
+    mount(rt){fmtInput(rt);const calc=()=>{const inc=(p.income||[]).reduce((s2,_,k)=>s2+num(val('pm-i'+k)),0),sav=inc-num(val('pm-l'))-bigT,al=AL.reduce((s2,_,k)=>s2+num(val('pm-a'+k)),0);
+        $('#pm-sum').innerHTML=`<div><span>계획 저축</span><b class="num ${sav<0?'up':''}">${won(sav)}</b></div><div><span>배분 합계</span><b class="num">${won(al)}</b></div><div><span>미배분</span><b class="num ${sav-al<0?'up':''}">${won(sav-al)}</b></div>`};calc();rt.addEventListener('input',calc)},
+    save(){const income=(p.income||[]).map((r,k)=>{const a=[...(r.amounts||Array(12).fill(0))];while(a.length<12)a.push(0);a[i]=num(val('pm-i'+k));return{...r,amounts:a}});
+      const living=[...p.living];living[i]=num(val('pm-l'));
+      const alloc=AL.map((r,k)=>{const a=[...(r.amounts||Array(12).fill(0))];while(a.length<12)a.push(0);a[i]=num(val('pm-a'+k));return{...r,amounts:a}});
+      return savePlan({...p,income,living,alloc},`${m}월 계획을 저장했어요.`)}});
+}
 function pIncForm(idx){
   const p=planOf(S.year)||emptyPlan(),isNew=idx<0,r=isNew?{id:nid(),name:'',amounts:Array(12).fill(0)}:{...p.income[idx]};
   openSheet(isNew?'수입 항목 추가':'수입 항목 수정',`<div class="f"><label>항목 이름</label><input id="pi-name" value="${esc(r.name)}" maxlength="20" placeholder="예: 월급"></div>
@@ -1217,6 +1251,8 @@ document.addEventListener('click',e=>{
   if(a==='pinc')return pIncForm(+b.dataset.v);
   if(a==='pliv')return pLivForm();
   if(a==='pbig')return pBigForm(b.dataset.v);
+  if(a==='palloc')return pAllocForm(+b.dataset.v);
+  if(a==='pmonth')return pMonthForm(+b.dataset.v);
   if(a==='prate')return pRateForm();
   if(a==='cats')return catForm();
   if(a==='groups')return groupForm();
