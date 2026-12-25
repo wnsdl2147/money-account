@@ -160,7 +160,14 @@ async function main() {
 
   if (!update.fx && !update.prices) throw new Error('가져온 시세가 하나도 없어요. 위 로그와 인증키를 확인해 주세요.');
   if (DRY) console.log('DRY_RUN: 저장하지 않음', JSON.stringify(update));
-  else { await db.doc('ledger/settings').set(update, { merge: true }); console.log('저장 완료'); }
+  else {
+    await db.doc('ledger/settings').set(update, { merge: true });
+    // 추이 그래프용 일별 기록 (같은 날 다시 실행하면 덮어써요)
+    const hist = { at: update.priceUpdatedAt, prices: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, v.p])) };
+    if (update.fx) hist.fx = update.fx.rate;
+    await db.doc(`ledger/main/pricehist/${ymd(kstNow())}`).set(hist, { merge: true });
+    console.log('저장 완료');
+  }
   if (fails.length) { console.warn(`일부 실패: ${fails.join(', ')}`); process.exitCode = 1; }
 }
 main().catch(e => { console.error('오류:', e.message); process.exit(1); });
