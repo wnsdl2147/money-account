@@ -513,8 +513,10 @@ function taxHtml(R){
   const krG=R.filter(r=>r.market!=='US'&&GA.some(a=>a.id===(r.accountId||'')));
   if(krG.length)h+=`<section class="card"><h2>국내주식 일반 계좌</h2><p class="note" style="margin-top:0">${krG.map(r=>esc(r.name)).join(', ')}: 국내 상장 주식은 대주주가 아니면 팔아서 생긴 이익에 세금이 없어요. 배당은 15.4%가 떼어진 뒤 들어와요. 국내 상장 해외지수 ETF를 일반 계좌에서 팔면 이익에 배당소득세 15.4%가 붙어서, 이런 ETF는 ISA·연금 계좌에 두는 게 유리해요.</p></section>`;
   // 금융소득
-  const fin=txs().filter(t=>t.type==='income'&&inY(t)&&(isDiv(t)||t.category==='금융소득')&&!['isa','pension','irp'].includes(taxType(S.assets.get(t.assetId)))).reduce((s,t)=>s+num(t.amount),0);
-  h+=`<section class="card"><h2>금융소득 종합과세 <span class="lk">${y}년</span></h2><div class="bt num"><span>이자·배당 (일반 계좌)</span><b>${won(fin)} / 2,000만</b></div>${bar(fin,2e7)}
+  const FL=txs().filter(t=>t.type==='income'&&inY(t)&&(isDiv(t)||t.category==='금융소득')&&!['isa','pension','irp'].includes(taxType(S.assets.get(t.assetId)))),fin=FL.reduce((s,t)=>s+num(t.amount),0);
+  const fc={};for(const t of FL){const c=t.category||'기타';fc[c]=fc[c]||{v:0,n:0,sub:{}};fc[c].v+=num(t.amount);fc[c].n++;const k=t.ticker?tkName(t.ticker):(aName(t.assetId)||t.memo||'');if(k)fc[c].sub[k]=(fc[c].sub[k]||0)+num(t.amount)}
+  const fRows=Object.entries(fc).sort((a,b)=>b[1].v-a[1].v).map(([c,x])=>`<div class="cb"><div class="cb-h"><span>${esc(c)} <span class="mute" style="font-size:12px">${x.n}건</span></span><span class="num">${won(x.v)} · ${fin?(x.v/fin*100).toFixed(0):0}%</span></div><div class="track"><i style="width:${fin?x.v/fin*100:0}%"></i></div>${Object.keys(x.sub).length?`<div style="margin-top:4px">${Object.entries(x.sub).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>`<div class="bt" style="margin-top:2px;flex-wrap:nowrap"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><span class="num" style="flex:none">${won(v)}</span></div>`).join('')}</div>`:''}</div>`).join('');
+  h+=`<section class="card"><h2>금융소득 종합과세 <span class="lk">${y}년</span></h2><div class="bt num"><span>이자·배당 (일반 계좌)</span><b>${won(fin)} / 2,000만</b></div>${bar(fin,2e7)}${fRows?`<div style="margin-top:12px">${fRows}</div>`:'<p class="note">올해 기록된 이자·배당이 없어요.</p>'}
   <p class="note">1년 이자와 배당이 2,000만 원을 넘으면 넘는 부분이 다른 소득과 합쳐 과세돼요. ISA·연금 계좌 안의 배당은 빠져요. 기록된 금액은 세후일 수 있어 실제 기준(세전)보다 조금 작게 보여요.</p></section>
   <p class="note" style="padding:0 4px">세율과 한도는 2026년 기준이에요. 2027년부터 ISA 미사용 한도 이월 폐지 등 개편안이 국회를 통과하면 바뀔 수 있어요. 참고용 계산이며, 실제 신고는 증권사 자료로 확인해 주세요.</p>`;
   return h}
