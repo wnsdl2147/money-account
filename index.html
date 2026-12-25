@@ -124,6 +124,8 @@ main{max-width:760px;margin:0 auto;padding:14px max(4vw,16px) calc(120px + env(s
 .stk .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stk .r{text-align:right;font-weight:600}
 .stk .sub{font-size:13px;color:var(--mute)}
+.stk .el{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
 .tag{font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;color:var(--mute);vertical-align:2px}
 </style>
 <main id="main"><div class="empty">불러오는 중…</div></main>
@@ -419,13 +421,14 @@ function vStocks(){
   <div class="kv"><div><span>평가손익</span><b class="num ${cls(T.plK)}">${sgn(T.plK)}원</b></div><div><span>수익률</span><b class="num ${cls(T.plK)}">${T.pct>0?'+':''}${T.pct.toFixed(2)}%</b></div><div><span>국내 / 미국</span><b class="num">${short(T.kr)} / ${short(T.us)}</b></div></div>
   <div class="kv" style="margin-top:10px"><div><span>${y}년 실현손익</span><b class="num ${cls(realized(y))}">${sgn(realized(y))}원</b></div><div><span>${y}년 배당</span><b class="num inc">${won(div)}</b></div><div><span>환율 (USD)</span><b class="num">${fx?fmt(fx)+'원':'미입력'}</b></div></div>
   ${T.missing?`<p class="note">현재가가 없는 종목 ${T.missing}개는 매입가로 계산했어요.</p>`:''}
-  <div class="btns" style="margin-top:12px"><button class="btn pri" data-act="prices">현재가·환율 입력</button><button class="btn" data-act="addtrade">매매 기록</button></div>
-  <p class="note">대화창에서 "주가 업데이트해줘"라고 하면 Claude가 시세와 환율을 찾아서 넣어드려요.</p></section>`;
+  <div class="btns" style="margin-top:12px"><button class="btn pri" data-act="prices">시세 직접 입력</button><button class="btn" data-act="addtrade">매매 기록</button></div>
+  <p class="note">시세와 환율은 평일 오후 3시 30분에 자동으로 업데이트돼요.${S.settings.priceUpdatedAt?` 마지막 업데이트: ${esc(new Date(S.settings.priceUpdatedAt).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}`:''}${S.settings.fx&&S.settings.fx.at?` · 환율 ${esc(S.settings.fx.at)} 기준`:''}</p></section>`;
   h+=`<section class="card"><h2>보유 종목 <button class="lk" data-act="addhold">+ 종목 추가</button></h2>`;
   if(!R.length)h+=`<div class="empty">지금 가진 종목을 종목명·수량·평균단가로 추가해 주세요.</div>`;
   const row=(r=>{const us=r.market==='US',f=v=>us?usd(v):won(v);return `<div class="stk" data-act="edithold" data-id="${esc(r.id)}" role="button" tabindex="0">
-    <span class="nm">${esc(r.name||r.ticker)}<span class="tag">${us?'US':'KR'}</span></span><span class="r num">${won(r.valK)}</span>
-    <span class="sub num">${fmt(r.qty)}주 · 평단 ${f(r.avg)} · 현재 ${r.price!=null?f(r.price):'—'}</span><span class="sub num ${cls(r.plK)}" style="text-align:right">${r.plK!=null?`${sgn(r.plK)} (${r.pct>0?'+':''}${r.pct.toFixed(2)}%)`:'현재가 없음'}</span>
+    <span class="nm" style="display:flex;align-items:center;gap:6px;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(r.name||r.ticker)}</span><span class="tag" style="flex:none">${us?'US':'KR'}</span></span><span class="r num">${won(r.valK)}</span>
+    <span class="sub num el">${fmt(r.qty)}주 · 평단 ${f(r.avg)}</span><span class="sub num ${cls(r.plK)}" style="text-align:right">${r.plK!=null?sgn(r.plK):'현재가 없음'}</span>
+    <span class="sub num el">현재가 ${r.price!=null?f(r.price):'—'}</span><span class="sub num ${cls(r.plK)}" style="text-align:right">${r.plK!=null?`${r.pct>0?'+':''}${r.pct.toFixed(2)}%`:''}</span>
     ${r.div?`<span class="sub">누적 배당 <span class="inc">${won(r.div)}</span></span><span></span>`:''}</div>`});
   const accs=[...invAssets().map(x=>x.id),''].filter(id=>R.some(r=>(r.accountId||'')===id));
   h+=accs.map(id=>{const L=R.filter(r=>(r.accountId||'')===id);return (accs.length>1||id?`<div class="dh"><span>${esc(id?aName(id):'계좌 미지정')}</span><span class="num">${won(L.reduce((s,r)=>s+r.valK,0))}</span></div>`:'')+L.map(row).join('')}).join('');
@@ -436,7 +439,7 @@ function vStocks(){
   h+=TR.map(r=>{const us=r.market==='US',f=v=>us?usd(v):won(v),k=us?(fxRate()||num(r.fx)):1;let right='',sub='';
     if(r.side==='buy'){const p=S.settings.prices[r.ticker];if(p){const pl=(num(p.p)-num(r.price))*num(r.qty)*k,pc=(num(p.p)/num(r.price)-1)*100;const days=Math.round((new Date(today())-new Date(r.date))/864e5);right=`<span class="${cls(pl)}">${sgn(pl)}</span>`;sub=`<span class="${cls(pl)}">${pc>0?'+':''}${pc.toFixed(2)}%</span> · ${days}일 보유`}else{right='<span class="mute">—</span>';sub='현재가 입력 시 손익 표시'}}
     else{const rk=num(r.realized)*(us?(num(r.fx)||fxRate()):1);right=`<span class="${cls(rk)}">${sgn(rk)}</span>`;sub='실현손익'}
-    return `<div class="stk" data-act="edittrade" data-id="${esc(r.id)}" role="button" tabindex="0"><span class="nm">${esc(r.name||r.ticker)} <span class="tag" style="${r.side==='buy'?'color:var(--brick)':'color:var(--blue)'}">${r.side==='buy'?'매수':'매도'}</span></span><span class="r num">${right}</span><span class="sub num">${esc(r.date)} · ${fmt(r.qty)}주 × ${f(r.price)}</span><span class="sub num" style="text-align:right">${sub}</span></div>`}).join('');
+    return `<div class="stk" data-act="edittrade" data-id="${esc(r.id)}" role="button" tabindex="0"><span class="nm">${esc(r.name||r.ticker)} <span class="tag" style="${r.side==='buy'?'color:var(--brick)':'color:var(--blue)'}">${r.side==='buy'?'매수':'매도'}</span></span><span class="r num">${right}</span><span class="sub num el">${esc(r.date)} · ${fmt(r.qty)}주 × ${f(r.price)}</span><span class="sub num" style="text-align:right">${sub}</span></div>`}).join('');
   h+=`</section>`;
   return h;
 }
@@ -492,8 +495,9 @@ function vPlan(){
     const prev=Y-1===cyN?(cmN===12?`현재 투자자산 · 자산 탭 (${Y-1}년 말에 실제값으로 자동 반영)`:`${Y-1}년 말 예상 (현재 자산 + 남은 달 계획)`):`${Y-1}년 말 예상 (계획 누적)`;
     return `<div class="kv" style="margin-top:10px"><div><span>전년도 말 투자자산 · ${prev}</span><b class="num">${won(st.start)}</b></div><div><span>예상 투자 수익</span><b class="num ${cls(st.ret)}">${pm(st.ret)}</b></div><div><span>연말 투자자산 (예상)</span><b class="num">${won(st.end)}</b></div></div>`})()}
   <p class="note">${(p.invest||[]).some(v=>num(v)>0)?'월별 투자금액을 직접 정했어요.':'투자금액을 따로 정하지 않아서 수입 × 목표 투자율로 계산했어요.'} 투자자산은 자산 탭의 투자 그룹(주식 평가액 + 예수금) 기준이에요. 전년도 말 잔액은 그 해 12월 기록으로 자동 업데이트되고, 수익은 여기에 매달 투자금을 더하며 월 복리로 계산해요.</p>${p.note?`<p class="note">${esc(p.note)}</p>`:''}</section>`;
-  let rows='';for(let i=0;i<12;i++){const k=`${Y}-${pad(i+1)}`,past=k<=cy;rows+=`<tr class="${k===cy?'cur':''}"><td>${i+1}월</td><td class="num">${fmt(c.inc[i])}</td><td class="num">${fmt(c.exp[i])}</td><td class="num">${fmt(c.sav[i])}</td><td class="num ${past?(act[i].inc-act[i].exp<c.sav[i]?'up':'down'):''}">${past?fmt(act[i].inc-act[i].exp):''}</td></tr>`}
-  h+=`<section class="card"><h2>월별 계획표</h2><div class="scroll"><table class="tbl"><tr><th>월</th><th>예상 수입</th><th>계획 지출</th><th>예상 저축</th><th>실제 저축</th></tr>${rows}<tr class="cur"><td>합계</td><td class="num">${fmt(I)}</td><td class="num">${fmt(E)}</td><td class="num">${fmt(Sv)}</td><td class="num">${upto?fmt(act.slice(0,upto).reduce((s2,x)=>s2+x.inc-x.exp,0)):''}</td></tr></table></div><p class="note">실제 저축 = 그 달 실제 수입 − 실제 지출. 빨강은 계획보다 적게 모은 달이에요.</p></section>`;
+  const mw=v=>{const x=Math.round(num(v)/1e4);return x.toLocaleString('ko-KR')};
+  let rows='';for(let i=0;i<12;i++){const k=`${Y}-${pad(i+1)}`,past=k<=cy;rows+=`<tr class="${k===cy?'cur':''}"><td>${i+1}월</td><td class="num">${mw(c.inc[i])}</td><td class="num">${mw(c.exp[i])}</td><td class="num">${mw(c.sav[i])}</td><td class="num ${past?(act[i].inc-act[i].exp<c.sav[i]?'up':'down'):''}">${past?mw(act[i].inc-act[i].exp):''}</td></tr>`}
+  h+=`<section class="card"><h2>월별 계획표 <span class="lk">단위: 만 원</span></h2><div class="scroll"><table class="tbl" style="min-width:0;font-size:13px"><tr><th>월</th><th>수입</th><th>지출</th><th>계획 저축</th><th>실제 저축</th></tr>${rows}<tr class="cur"><td>합계</td><td class="num">${mw(I)}</td><td class="num">${mw(E)}</td><td class="num">${mw(Sv)}</td><td class="num">${upto?mw(act.slice(0,upto).reduce((s2,x)=>s2+x.inc-x.exp,0)):''}</td></tr></table></div><p class="note">수입은 예상 수입, 지출은 계획 지출이에요. 실제 저축 = 그 달 실제 수입 − 실제 지출. 빨강은 계획보다 적게 모은 달이에요.</p></section>`;
   return h;
 }
 function vStats(){
@@ -692,7 +696,7 @@ function tradeForm(r){
 }
 function priceForm(){
   const H=[...S.holdings.values()].filter(h=>num(h.qty)>0);
-  openSheet('현재가·환율 입력',`<div class="mrow" style="border-top:0"><span>USD 환율 (원)</span><input id="p-fx" class="num" inputmode="decimal" value="${fxRate()||''}" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div>
+  openSheet('현재가·환율 입력',`<div class="mrow" style="border-top:0"><span>USD 환율 (원)${S.settings.fx&&S.settings.fx.at?`<br><small class="mute">${esc(S.settings.fx.at)} 기준</small>`:''}</span><input id="p-fx" class="num" inputmode="decimal" value="${fxRate()||''}" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div>
   ${H.map((h,i)=>{const p=S.settings.prices[h.ticker];return `<div class="mrow"><span>${esc(h.name||h.ticker)} <span class="tag">${h.market==='US'?'$':'원'}</span>${p&&p.at?`<br><small class="mute">${esc(p.at)} 기준</small>`:''}</span><input data-tk="${esc(h.ticker)}" class="num" inputmode="decimal" value="${p?esc(p.p):''}" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div>`}).join('')||'<p class="note">보유 종목이 없어요.</p>'}
   <div class="btns" style="margin-top:12px"><button class="btn pri" data-sact="save">저장</button></div>`,{
     async save(){const prices={...S.settings.prices};document.querySelectorAll('#shb input[data-tk]').forEach(i=>{const v=i.value.trim();if(v)prices[i.dataset.tk]={p:num(v),at:prices[i.dataset.tk]&&num(prices[i.dataset.tk].p)===num(v)?prices[i.dataset.tk].at:today()}});
@@ -853,9 +857,10 @@ function recForm(r){
 function settingsSheet(){
   openSheet('설정',`${[['budget','예산','월별 예산과 지난 예산 기록'],['recur','고정비·정기 수입','매달 자동으로 기록할 항목'],['cats','카테고리 관리','지출·수입 카테고리 추가·삭제'],['groups','자산 그룹 관리','현금·투자·저축 같은 자산 묶음'],['prices','현재가·환율','보유 종목 현재가와 USD 환율'],['goexp','내보내기','월별·연간 엑셀, 전체 백업']].map(([a,t,s])=>`<button class="li" data-act="${a}"><span class="m"><span class="t" style="display:block">${t}</span><span class="s" style="display:block">${s}</span></span><span class="mute">›</span></button>`).join('')}
   <button class="li" type="button" id="st-restore"><span class="m"><span class="t" style="display:block">백업 파일 가져오기</span><span class="s" style="display:block">내보낸 백업(.json)을 이 앱으로 옮기기</span></span><span class="mute">›</span></button><input type="file" id="st-file" accept="application/json,.json" hidden>
+  <button class="li" type="button" id="st-paste"><span class="m"><span class="t" style="display:block">백업 붙여넣기로 가져오기</span><span class="s" style="display:block">예전 앱에서 복사한 백업 내용 붙여넣기</span></span><span class="mute">›</span></button>
   <button class="li" type="button" id="st-out"><span class="m"><span class="t" style="display:block">로그아웃</span><span class="s" style="display:block">${esc((firebase.auth().currentUser||{}).email||'')}</span></span></button>
   <p class="note">기록은 로그인한 내 계정만 읽고 쓸 수 있어요. 폰과 PC에서 같은 데이터를 봐요. 시세와 환율은 평일 오후에 자동으로 업데이트돼요.</p>`,{
-    mount(){$('#st-restore').addEventListener('click',()=>$('#st-file').click());$('#st-file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
+    mount(){$('#st-restore').addEventListener('click',()=>$('#st-file').click());$('#st-file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});$('#st-paste').addEventListener('click',pasteSheet);
       $('#st-out').addEventListener('click',()=>{closeSheet();firebase.auth().signOut()})}});
 }
 
@@ -894,8 +899,14 @@ async function saveFile(filename,data){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('저장했어요.')}
   catch(e){console.warn(e);toast('저장하지 못했어요.')}
 }
-async function restore(file){
-  let o;try{o=JSON.parse(await file.text())}catch(e){return toast('백업 파일을 읽지 못했어요.')}
+async function restore(file){return restoreText(await file.text())}
+function pasteSheet(){
+  openSheet('백업 붙여넣기로 가져오기',`<p class="note">예전 앱에서 복사한 백업 내용을 아래 칸에 붙여넣으세요.</p>
+  <textarea id="rp-t" style="width:100%;height:200px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)" placeholder='{"exportedAt": ...'></textarea>
+  <div class="btns" style="margin-top:10px"><button class="btn pri" data-sact="save">가져오기</button></div>`,{save(){const t=val('rp-t').trim();if(!t)return toast('백업 내용을 붙여넣어 주세요.');return restoreText(t)}});
+}
+async function restoreText(text){
+  let o;try{o=JSON.parse(text)}catch(e){return toast('백업 내용을 읽지 못했어요. 처음부터 끝까지 모두 붙여넣었는지 확인해 주세요.')}
   const ks=['tx','assets','holdings','trades','recurring','goals','snaps','budgets','plans','annual'];
   if(!o||!ks.some(k=>Array.isArray(o[k])))return toast('가계부 백업 파일이 아니에요.');
   const ops=[];if(o.settings)ops.push([db.doc(SET),o.settings]);
@@ -1017,13 +1028,13 @@ const onErr=e=>{console.warn(e);banner('기록을 불러오지 못했어요. 잠
     lg.hidden=true;if(started)return;started=true;db=fs;
     mark.t=setTimeout(()=>{if(!S.ready)banner('기록을 불러오는 데 시간이 걸리고 있어요…')},10000);
     const live=m=>!(m&&m.fromCache)||!navigator.onLine;
-    unsubs.push(db.doc(SET).onSnapshot(s=>{
+    unsubs.push(db.doc(SET).onSnapshot({includeMetadataChanges:true},s=>{
       S.setExists=!!s.exists;const d=s.exists?s.data():{};
       S.settings={...DEF,...d,groups:Array.isArray(d.groups)&&d.groups.length?d.groups:DEF.groups,cats:{...DEF.cats,...(d.cats||{})},budget:{...DEF.budget,...(d.budget||{})},fx:{...DEF.fx,...(d.fx||{})},prices:{...(d.prices||{})}};
       if(live(s.metadata))mark('settings');render();
     },onErr));
     [['tx','tx'],['assets','assets'],['holdings','holdings'],['trades','trades'],['recurring','recurring'],['goals','goals'],['snaps','snaps'],['budgets','budgets'],['plans','plans'],['annual','annual']].forEach(([k,c])=>{
-      unsubs.push(db.collection(COL(c)).onSnapshot(q=>{
+      unsubs.push(db.collection(COL(c)).onSnapshot({includeMetadataChanges:true},q=>{
         const m=new Map();q.docs.forEach(d=>m.set(d.id,{...d.data(),id:d.id}));S[k]=m;
         if(live(q.metadata))mark(k);render();
       },onErr));
