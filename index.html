@@ -392,7 +392,7 @@ function pfTrendHtml(){
   const prev=P.length>1?P[P.length-2]:null,day=prev?(z.v-prev.v)-(z.p-prev.p):null;
   return `<section class="card"><h2>투자 자산 추이 <span class="lk">원금 vs 평가 자산</span></h2>
   <div class="seg" style="margin-bottom:10px">${RANGES.map(r=>`<button class="${r===rg?'on':''}" data-act="pfr" data-v="${r[0]}">${r[1]}</button>`).join('')}</div>
-  <div class="kv"><div><span>평가 자산</span><b class="num">${won(z.v)}</b></div><div><span>투자 원금</span><b class="num">${won(z.p)}</b></div><div><span>누적 손익</span><b class="num ${cls(tot)}">${sgn(tot)}원 (${pctTxt(tp)})</b></div><div><span>${rg[1]} 손익</span><b class="num ${cls(gain)}">${sgn(gain)}원</b></div>${day!=null?`<div><span>직전 기록 대비</span><b class="num ${cls(day)}">${sgn(day)}원</b></div>`:''}</div>
+  <div class="kv"><div><span>평가 자산</span><b class="num">${won(z.v)}</b></div><div><span>투자 원금</span><b class="num">${won(z.p)}</b></div><div><span>누적 손익</span><b class="num ${cls(tot)}">${sgn(tot)}원</b><small class="num ${cls(tot)}" style="display:block;font-size:13px">${pctTxt(tp)}</small></div><div><span>${rg[1]} 손익</span><b class="num ${cls(gain)}">${sgn(gain)}원</b></div>${day!=null?`<div><span>직전 기록 대비</span><b class="num ${cls(day)}">${sgn(day)}원</b></div>`:''}</div>
   <svg id="pfc" class="chart" style="width:100%;height:180px;margin-top:12px" role="img" aria-label="원금과 평가 자산 추이"></svg>
   <div class="legend" style="display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:4px"><span><i style="display:inline-block;width:14px;height:3px;background:var(--brick);vertical-align:middle;margin-right:4px"></i>평가 자산</span><span><i style="display:inline-block;width:14px;height:0;border-top:2px dashed var(--mute);vertical-align:middle;margin-right:4px"></i>원금</span></div>
   <svg id="pfr" class="chart" style="width:100%;height:120px;margin-top:12px" role="img" aria-label="누적 수익률 추이"></svg>
@@ -584,7 +584,7 @@ function vAssets(){
     h+=`<div class="dh"><span>${esc(k)}</span><span class="num">${won(g.reduce((s,a)=>s+assetVal(a),0))}</span></div>`;
     if(inv.length){const P=inv.reduce((s,x)=>s+x.prin,0),C=inv.reduce((s,x)=>s+x.cost,0),L=inv.reduce((s,x)=>s+x.pl,0);h+=`<div class="bt num" style="margin:-2px 2px 4px"><span>원금 ${won(P)}</span>${plTxt(L,C?L/C*100:0)}</div>`}
     h+=g.map(a=>{
-      if(isInv(a)){const x=acctInfo(a);return `<button class="li" data-act="editasset" data-id="${esc(a.id)}"><span class="m"><span class="t" style="display:block">${esc(a.name)}</span><span class="s num" style="display:block">원금 ${won(x.prin)}${x.cash?` · 예수금 ${won(x.cash)}`:''}</span></span><span class="a num">${won(x.val)}<small>${plTxt(x.pl,x.pct)}</small></span></button>`}
+      if(isInv(a)){const x=acctInfo(a);return `<button class="li" data-act="editasset" data-id="${esc(a.id)}"><span class="m" style="min-width:0"><span class="t" style="display:block">${esc(a.name)}</span><span class="s num" style="display:block">원금 ${won(x.prin)}</span>${x.cash?`<span class="s num" style="display:block">예수금 ${won(x.cash)}</span>`:''}</span><span class="a num" style="flex:none">${won(x.val)}<small>${plTxt(x.pl,x.pct)}</small></span></button>`}
       const v=assetVal(a);return `<button class="li" data-act="editasset" data-id="${esc(a.id)}"><span class="m"><span class="t" style="display:block">${esc(a.name)}</span>${a.memo?`<span class="s" style="display:block">${esc(a.memo)}</span>`:''}</span><span class="a num ${v<0?'up':''}">${won(v)}</span></button>`}).join('');
   }
   h+=`</section>`;
