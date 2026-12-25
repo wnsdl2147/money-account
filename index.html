@@ -459,15 +459,19 @@ function vBudget(){
     const gs=(b.groups||[]).filter(g=>num(g.amount)>0),mc=mCatSpent(ym);
     if(gs.length)h+=`<section class="card"><h2>묶음 예산 <button class="lk" data-act="bedit">수정</button></h2>${gs.map(g=>{const s2=(g.cats||[]).reduce((s,c)=>s+(mc[c]||0),0),p2=s2/num(g.amount)*100,l2=num(g.amount)-s2;return `<div class="cb"><div class="cb-h"><span>${esc(g.name||'묶음')}</span><span class="num ${p2>100?'up':''}">${won(s2)} / ${won(g.amount)}</span></div><div class="track"><i class="${p2>100?'over':''}" style="width:${Math.min(p2,100)}%"></i></div><div class="cb-h" style="margin-top:4px;font-size:12px"><span class="mute" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((g.cats||[]).map(c=>mc[c]?`${c} ${short(mc[c])}`:c).join(' · ')||'카테고리 없음')}</span><span class="num ${l2<0?'up':''}" style="flex:none">${l2<0?'초과 '+won(-l2):'남은 '+won(l2)}</span></div></div>`}).join('')}</section>`;
     const ct=Object.fromEntries(catTotals(monthTx(ym),'expense')),bc=Object.entries(b.cats||{}).filter(([,v])=>num(v)>0);
-    if(bc.length)h+=`<section class="card"><h2>카테고리 예산</h2>${bc.map(([c,v])=>{const s2=ct[c]||0,p2=s2/num(v)*100;return `<div class="cb"><div class="cb-h"><span>${esc(c)}</span><span class="num ${p2>100?'up':''}">${won(s2)} / ${won(v)}</span></div><div class="track"><i class="${p2>100?'over':''}" style="width:${Math.min(p2,100)}%"></i></div></div>`}).join('')}</section>`;
+    if(bc.length)h+=`<section class="card"><h2>정기 예산 <span class="lk">카테고리별</span></h2>${bc.map(([c,v])=>{const s2=ct[c]||0,p2=s2/num(v)*100;return `<div class="cb"><div class="cb-h"><span>${esc(c)}</span><span class="num ${p2>100?'up':''}">${won(s2)} / ${won(v)}</span></div><div class="track"><i class="${p2>100?'over':''}" style="width:${Math.min(p2,100)}%"></i></div></div>`}).join('')}</section>`;
   }
   h+=annualCard(y);
   const cy=curYM(),ms=[];for(let m=1;m<=12;m++){const k=`${y}-${pad(m)}`;if(k<=cy||S.budgets.has(k))ms.push(k)}
   let ok=0,cnt=0;
-  const rows=ms.slice().reverse().map(k=>{const bb=budgetFor(k);if(!bb)return `<button class="li" data-act="gomonth" data-v="${k}"><span class="dot">${+k.slice(5)}월</span><span class="m"><span class="s" style="display:block">예산 없음 · 지출 ${won(bSpent(k,null))}</span></span></button>`;
+  const irrM=k=>{const a=annualFor(k.slice(0,4));return monthTx(k).filter(t=>t.type==='expense'&&isIrr(t,a)).reduce((s2,t)=>s2+num(t.amount),0)};
+  const W='display:block;white-space:normal;overflow:visible';
+  const rows=ms.slice().reverse().map(k=>{const bb=budgetFor(k),ir=irrM(k),irs=ir?`<br>비정기 ${won(ir)}`:'';
+    if(!bb)return `<button class="li" data-act="gomonth" data-v="${k}"><span class="dot">${+k.slice(5)}월</span><span class="m" style="min-width:0"><span class="t num" style="display:block">지출 ${won(bSpent(k,null))}</span><span class="s num" style="${W}">예산 없음${irs}</span></span></button>`;
     const B=num(bb.total),sp=bSpent(k,bb),p=B?sp/B*100:0,done=k<cy;if(done){cnt++;if(sp<=B)ok++}
-    return `<button class="li" data-act="gomonth" data-v="${k}"><span class="dot">${+k.slice(5)}월</span><span class="m"><span class="t num" style="display:block">${won(sp)} / ${won(B)}${bb.own?'':' <span class="tag">이어짐</span>'}</span><span class="s" style="display:block">${esc((bb.own&&bb.memo)||((bb.exclude||[]).length?'제외: '+bb.exclude.join(', '):''))}</span></span><span class="a num ${p>100?'up':''}">${k>cy?'예정':p>100?Math.round(p)+'%':done?'달성':Math.round(p)+'%'}</span></button>`}).join('');
-  h+=`<section class="card"><h2>${y}년 예산 기록 <span class="lk">${cnt?`달성 ${ok}/${cnt}개월`:''}</span></h2>${rows||'<div class="empty">기록이 없어요.</div>'}<p class="note">월을 누르면 그 달로 이동해요. 예산을 따로 정하지 않은 달은 직전 달 예산을 이어서 써요.</p></section>`;
+    const memo=(bb.own&&bb.memo)||((bb.exclude||[]).length?'제외: '+bb.exclude.join(', '):'');
+    return `<button class="li" data-act="gomonth" data-v="${k}"><span class="dot">${+k.slice(5)}월</span><span class="m" style="min-width:0"><span class="t num" style="display:block">정기 ${won(sp)}${bb.own?'':' <span class="tag">이어짐</span>'}</span><span class="s num" style="${W}">예산 ${won(B)}${irs}</span>${memo?`<span class="s" style="${W}">${esc(memo)}</span>`:''}</span><span class="a num ${p>100?'up':''}" style="flex:none">${k>cy?'예정':p>100?Math.round(p)+'%':done?'달성':Math.round(p)+'%'}</span></button>`}).join('');
+  h+=`<section class="card"><h2>${y}년 예산 기록 <span class="lk">${cnt?`달성 ${ok}/${cnt}개월`:''}</span></h2>${rows||'<div class="empty">기록이 없어요.</div>'}<p class="note">정기는 월 예산에 들어가는 지출, 비정기는 비정기 예산으로 기록한 지출이에요. 월을 누르면 그 달로 이동해요. 예산을 따로 정하지 않은 달은 직전 달 예산을 이어서 써요.</p></section>`;
   return h;
 }
 function vPlan(){
@@ -752,7 +756,7 @@ function bForm(){
   <div class="f"><label>예산에서 빼고 계산할 카테고리 (예: 따로 계획한 여행)</label><div class="chips" id="b-ex"></div></div>
   <div class="f"><label>메모</label><input id="b-memo" value="${esc(own?cur.memo||'':'')}" placeholder="예: 이사 + 휴대폰" maxlength="60"></div>
   <div class="f"><label>묶음 예산 (여러 카테고리를 합쳐서 한도 정하기)</label><div id="b-grp"></div><button class="btn full" type="button" id="b-gadd">+ 묶음 추가</button></div>
-  <p class="note">카테고리 예산은 필요한 것만 입력하세요.</p>
+  <p class="note">정기 예산(카테고리별 한도)은 필요한 카테고리만 입력하세요.</p>
   ${S.settings.cats.expense.map(c=>`<div class="mrow"><span>${esc(c)}</span><input data-bc="${esc(c)}" class="num" inputmode="numeric" data-money value="${moneyVal((cur.cats||{})[c])}" style="min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div>`).join('')}
   <div class="btns" style="margin-top:12px">${own?`<button class="btn dng" data-sact="del">이 달 예산 지우기</button>`:''}<button class="btn pri" data-sact="save">저장</button></div>`,{
     mount(r){fmtInput(r);const paint=()=>{$('#b-ex').innerHTML=S.settings.cats.expense.map(c=>`<button type="button" class="chip ${ex.includes(c)?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')};paint();
