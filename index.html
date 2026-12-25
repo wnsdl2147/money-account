@@ -762,6 +762,20 @@ const val=id=>{const e=document.getElementById(id);return e?e.value:''};
 function fmtInput(root){root.querySelectorAll('input[data-money]').forEach(i=>i.addEventListener('input',()=>{const neg=i.value.trim().startsWith('-');const n=num(i.value);i.value=i.value.replace(/[^0-9]/g,'')?(neg?'-':'')+fmt(Math.abs(n)):(neg?'-':'')}))}
 const delBtn=`<button class="btn dng" data-sact="del">삭제</button>`;
 
+const CG_ORDER={expense:['고정비','식비','생활·여가','비정기','기타'],income:['근로','금융','기타']};
+const CG_DEF={expense:{'월세':'고정비','관리비':'고정비','보험':'고정비','통신비':'고정비','AI':'고정비','TV OTT':'고정비','부모님(곗돈)':'고정비','미용실':'고정비','네이버':'고정비','유튜브':'고정비','밀리의서재':'고정비','구독':'고정비','통신':'고정비','주거·관리비':'고정비',
+  '식비':'식비','카페':'식비','술':'식비','카페·간식':'식비',
+  '쇼핑(생활)':'생활·여가','쇼핑(옷)':'생활·여가','친구':'생활·여가','교통비':'생활·여가','교통':'생활·여가','문화생활':'생활·여가','복권':'생활·여가','도서':'생활·여가','쇼핑':'생활·여가','생활용품':'생활·여가','문화·여가':'생활·여가',
+  '여행':'비정기','선물':'비정기','조의금':'비정기','헬스':'비정기','병원':'비정기','큰 구매':'비정기','가족 행사':'비정기','경조사·선물':'비정기','의료·건강':'비정기'},
+  income:{'월급':'근로','상여금':'근로','급여':'근로','상여':'근로','금융소득':'금융','주식소득':'금융','배당금':'금융','이자':'금융'}};
+const cgList=type=>{const o=[...CG_ORDER[type]];for(const g of Object.values((S.settings.catGroups||{})[type]||{}))if(g&&!o.includes(g))o.splice(o.length-1,0,g);return o};
+const catGroup=(type,c)=>{const g=((S.settings.catGroups||{})[type]||{})[c]||(CG_DEF[type]||{})[c]||'기타';return cgList(type).includes(g)?g:'기타'};
+const freqCats=(type,n=6)=>{const from=new Date(Date.now()-120*864e5).toISOString().slice(0,10),m={};for(const t of S.tx.values())if(t.type===type&&t.date>=from&&t.category)m[t.category]=(m[t.category]||0)+1;return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,n).map(x=>x[0])};
+function catChips(type,cats,cur,attr='data-c'){
+  const ch=c=>`<button type="button" class="chip ${c===cur?'on':''}" ${attr}="${esc(c)}">${esc(c)}</button>`,hd=t=>`<div style="width:100%;font-size:12px;color:var(--mute);margin:8px 0 0;font-weight:600">${esc(t)}</div>`;
+  const fq=freqCats(type).filter(c=>cats.includes(c));let h=fq.length?hd('자주 쓰는')+fq.map(ch).join(''):'';
+  for(const g of cgList(type)){const L=cats.filter(c=>catGroup(type,c)===g);if(L.length)h+=hd(g)+L.map(ch).join('')}
+  return h}
 function txForm(t){
   const isNew=!t;const last=store.get('lastAsset')||'';
   t=t?{...t}:{type:'expense',date:S.ym===curYM()?today():S.ym+'-01',amount:'',category:'',assetId:S.assets.has(last)?last:'',memo:''};
@@ -779,7 +793,7 @@ function txForm(t){
     document.querySelectorAll('#tseg button').forEach(b=>b.classList.toggle('on',b.dataset.t===type));
     const cats=type==='transfer'?[]:S.settings.cats[type];
     if(type!=='transfer'&&cat&&!cats.includes(cat))cats.push(cat);
-    $('#f-cats').innerHTML=cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+    $('#f-cats').innerHTML=type==='transfer'?'':catChips(type,cats,cat);
     $('#w-cat').style.display=type==='transfer'?'none':'';
     $('#w-to').style.display=type==='transfer'?'':'none';
     $('#w-tk').style.display=type==='income'&&DIVC.includes(cat)&&S.holdings.size?'':'none';
@@ -1097,16 +1111,23 @@ function pRateForm(){
       return savePlan({...p,investRate:r,returnRate:y,invest:same?[]:inv,note:val('pr-n').trim()},'저장했어요.')}});
 }
 function catForm(){
-  const c=JSON.parse(JSON.stringify(S.settings.cats));let tab='expense';
-  const paint=()=>{document.querySelectorAll('#cseg button').forEach(b=>b.classList.toggle('on',b.dataset.k===tab));$('#clist').innerHTML=c[tab].map((x,i)=>`<button class="chip" data-i="${i}">${esc(x)}<span class="x" aria-label="삭제">×</span></button>`).join('')};
+  const c=JSON.parse(JSON.stringify(S.settings.cats)),cg=JSON.parse(JSON.stringify(S.settings.catGroups||{}));let tab='expense';
+  const gOf=x=>(cg[tab]||{})[x]||(CG_DEF[tab]||{})[x]||'기타',groups=()=>{const o=[...CG_ORDER[tab]];for(const g of Object.values(cg[tab]||{}))if(g&&!o.includes(g))o.splice(o.length-1,0,g);return o};
+  const paint=()=>{document.querySelectorAll('#cseg button').forEach(b=>b.classList.toggle('on',b.dataset.k===tab));const G=groups();
+    $('#clist').innerHTML=G.map(g=>{const L=c[tab].map((x,i)=>[x,i]).filter(([x])=>(G.includes(gOf(x))?gOf(x):'기타')===g);return L.length?`<div style="font-size:12px;color:var(--mute);margin:12px 0 2px;font-weight:600">${esc(g)}</div>`+L.map(([x,i])=>`<div class="mrow"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x)}</span><span style="display:flex;gap:6px;align-items:center;flex:none"><select data-g="${i}" style="min-height:40px;max-width:120px">${G.map(o=>opt(o,o,o===(G.includes(gOf(x))?gOf(x):'기타'))).join('')}</select><button type="button" class="ib" data-i="${i}" aria-label="삭제" style="width:36px;height:36px">✕</button></span></div>`).join(''):''}).join('');
+    $('#c-ng').innerHTML=G.map(o=>opt(o,o,o==='기타')).join('')};
   openSheet('카테고리 관리',`<div class="seg" id="cseg"><button data-k="expense" class="on">지출</button><button data-k="income">수입</button></div>
-  <div class="chips" id="clist" style="margin:14px 0"></div><p class="note">카테고리를 누르면 목록에서 빠져요. 기존 기록은 그대로 남아요.</p>
-  <div class="tools" style="margin-top:10px"><input id="c-new" placeholder="새 카테고리 이름" maxlength="20"><button class="btn" id="c-add">추가</button></div>
+  <div id="clist" style="margin:6px 0 14px"></div><p class="note">묶음을 바꾸면 기록할 때 그 묶음 아래에 보여요. ✕를 누르면 목록에서 빠지고, 기존 기록은 그대로 남아요.</p>
+  <div style="display:flex;gap:8px;margin-top:10px"><input id="c-new" placeholder="새 카테고리 이름" maxlength="20" style="flex:1;min-width:0"><select id="c-ng" style="flex:none;max-width:110px"></select><button class="btn" id="c-add" type="button">추가</button></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="c-grp" placeholder="새 묶음 이름 (선택)" maxlength="12" style="flex:1;min-width:0"><button class="btn" id="c-gadd" type="button">묶음 만들기</button></div>
   <div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{
     mount(){paint();$('#cseg').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){tab=b.dataset.k;paint()}});
       $('#clist').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b){c[tab].splice(+b.dataset.i,1);paint()}});
-      $('#c-add').addEventListener('click',()=>{const v=val('c-new').trim();if(v&&!c[tab].includes(v)){c[tab].push(v);$('#c-new').value='';paint()}})},
-    async save(){try{await saveSettings({cats:c});closeSheet();toast('저장했어요.')}catch(e){fail(e)}}
+      $('#clist').addEventListener('change',e=>{const sl=e.target.closest('[data-g]');if(sl){cg[tab]=cg[tab]||{};cg[tab][c[tab][+sl.dataset.g]]=sl.value;paint()}});
+      $('#c-add').addEventListener('click',()=>{const v=val('c-new').trim();if(v&&!c[tab].includes(v)){c[tab].push(v);cg[tab]=cg[tab]||{};cg[tab][v]=val('c-ng');$('#c-new').value='';paint()}});
+      $('#c-gadd').addEventListener('click',()=>{const g=val('c-grp').trim();if(!g)return toast('묶음 이름을 입력해 주세요.');if(groups().includes(g))return toast('이미 있는 묶음이에요.');const nm=val('c-new').trim();cg[tab]=cg[tab]||{};
+        if(nm&&!c[tab].includes(nm)){c[tab].push(nm);cg[tab][nm]=g;$('#c-new').value=''}else if(nm&&c[tab].includes(nm))cg[tab][nm]=g;else return toast('묶음에 넣을 카테고리 이름을 위 칸에 같이 써 주세요.');$('#c-grp').value='';paint()})},
+    async save(){try{await saveSettings({cats:c,catGroups:cg});closeSheet();toast('저장했어요.')}catch(e){fail(e)}}
   });
 }
 function recurList(){
