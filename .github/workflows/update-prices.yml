@@ -1,0 +1,27 @@
+name: 시세 업데이트
+
+on:
+  schedule:
+    - cron: '30 6 * * 1-5'
+  workflow_dispatch: {}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 준비
+        working-directory: scripts
+        run: npm install --no-audit --no-fund
+      - name: 시세 가져오기
+        working-directory: scripts
+        run: node update-prices.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          KOREAEXIM_KEY: ${{ secrets.KOREAEXIM_KEY }}
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
