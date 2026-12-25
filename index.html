@@ -297,7 +297,13 @@ function planCalc(p){const inc=Array(12).fill(0);for(const r of p.income||[])(r.
 const sum12=a=>a.reduce((s,v)=>s+num(v),0);
 const netNow=()=>cashTotal()+stockTotals().valK;
 const invNow=()=>invAssets().reduce((s2,a)=>s2+assetVal(a),0)+acctStock('');
-const invContrib=p=>{const c=(p.invest||[]).map(num);return c.length===12&&c.some(v=>v>0)?c:planCalc(p).inc.map(v=>Math.round(v*num(p.investRate)/100))};
+const allocInv=p=>{const o=Array(12).fill(0);let any=false;for(const r of p.alloc||[]){if(!isInv(S.assets.get(r.assetId)))continue;(r.amounts||[]).forEach((v,i)=>{if(i<12&&num(v)){o[i]+=num(v);any=true}})}return any?o:null};
+function invByAsset(Y){const cy=+today().slice(0,4),cm=+today().slice(5,7),A=invAssets(),rows=A.map(a=>({id:a.id,name:a.name,start:assetVal(a),add:0,end:assetVal(a)})),loose=acctStock('');
+  if(loose)rows.push({id:'',name:'계좌 미지정 주식',start:loose,add:0,end:loose});
+  for(let y=cy;y<=Y;y++){if(y===cy&&cm===12)continue;const p=planOf(y);if(!p)continue;const r=num(p.returnRate)/100/12,from=y===cy?cm:0,amt=id=>{const x=(p.alloc||[]).find(q=>q.assetId===id);return x?x.amounts||[]:[]};
+    for(const row of rows){const am=amt(row.id);if(y===Y)row.ys=row.end;for(let i=from;i<12;i++){const c=row.id?num(am[i]):0;row.end+=row.end*r+c;if(y===Y)row.add+=c}}}
+  return rows.map(r=>({...r,ys:r.ys??r.end})).filter(r=>r.ys||r.add||r.end)}
+const invContrib=p=>{const al=allocInv(p);if(al)return al;const c=(p.invest||[]).map(num);return c.length===12&&c.some(v=>v>0)?c:planCalc(p).inc.map(v=>Math.round(v*num(p.investRate)/100))};
 function projTo(Y){const cy=+today().slice(0,4),cm=+today().slice(5,7);if(Y<cy)return null;const base=netNow(),steps=[];let ib=invNow();
   for(let y=cy;y<=Y;y++){if(y===cy&&cm===12)continue;const p=planOf(y),from=y===cy?cm:0,start=ib;let sav=0,ret=0,contrib=0;
     if(p){const c=planCalc(p),iv=invContrib(p),r=num(p.returnRate)/100/12;for(let i=from;i<12;i++){sav+=c.sav[i];const g=ib*r;ret+=g;ib+=g+iv[i];contrib+=iv[i]}}
@@ -721,8 +727,10 @@ function vPlan(){
       return `<div class="kv" style="margin-top:10px"><div><span>연초 투자자산 · ${esc(s0.src)}</span><b class="num">${won(s0.v)}</b></div><div><span>${Y===cyN?'현재 투자자산 (자산 탭)':Y+'년 말 투자자산'}</span><b class="num">${nowV!=null?won(nowV):'—'}</b></div><div><span>계획대로면 연말</span><b class="num">${won(pl.end)}</b></div></div>${rr?`<p class="note">계획 수익(연 ${rr}%): ${pm(pl.ret)}</p>`:''}`}
     if(!st||!st.has)return '';
     const prev=Y-1===cyN?(cmN===12?`현재 투자자산 · 자산 탭 (${Y-1}년 말에 실제값으로 자동 반영)`:`${Y-1}년 말 예상 (현재 자산 + 남은 달 계획)`):`${Y-1}년 말 예상 (계획 누적)`;
-    return `<div class="kv" style="margin-top:10px"><div><span>전년도 말 투자자산 · ${prev}</span><b class="num">${won(st.start)}</b></div><div><span>예상 투자 수익</span><b class="num ${cls(st.ret)}">${pm(st.ret)}</b></div><div><span>연말 투자자산 (예상)</span><b class="num">${won(st.end)}</b></div></div>`})()}
-  <p class="note">${(p.invest||[]).some(v=>num(v)>0)?'월별 투자금액을 직접 정했어요.':'투자금액을 따로 정하지 않아서 수입 × 목표 투자율로 계산했어요.'} 투자자산은 자산 탭의 투자 그룹(주식 평가액 + 예수금) 기준이에요. 전년도 말 잔액은 그 해 12월 기록으로 자동 업데이트되고, 수익은 여기에 매달 투자금을 더하며 월 복리로 계산해요.</p>${p.note?`<p class="note">${esc(p.note)}</p>`:''}</section>`;
+    const BA=allocInv(p)?invByAsset(Y):null,m2=v=>Math.round(num(v)/1e4).toLocaleString('ko-KR');
+    return `<div class="kv" style="margin-top:10px"><div><span>전년도 말 투자자산 · ${prev}</span><b class="num">${won(st.start)}</b></div><div><span>예상 투자 수익</span><b class="num ${cls(st.ret)}">${pm(st.ret)}</b></div><div><span>연말 투자자산 (예상)</span><b class="num">${won(st.end)}</b></div></div>
+    ${BA&&BA.length?`<h3 style="font-size:14px;margin:14px 0 4px">자산별 연말 예상 <span class="mute" style="font-weight:400;font-size:12px">단위: 만 원</span></h3><table class="tbl" style="min-width:0;font-size:13px"><tr><th>자산</th><th>연초</th><th>${Y}년 넣을 돈</th><th>연말 예상</th></tr>${BA.map(r=>`<tr><td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</td><td class="num">${m2(r.ys)}</td><td class="num">${r.add?'+'+m2(r.add):'–'}</td><td class="num"><b>${m2(r.end)}</b></td></tr>`).join('')}<tr class="cur"><td>합계</td><td class="num">${m2(BA.reduce((a,r)=>a+r.ys,0))}</td><td class="num">+${m2(BA.reduce((a,r)=>a+r.add,0))}</td><td class="num"><b>${m2(BA.reduce((a,r)=>a+r.end,0))}</b></td></tr></table>`:''}`})()}
+  <p class="note">${allocInv(p)?'투자금액은 <b>월별 계획표에서 투자 그룹 자산에 배분한 금액</b>이에요. CMA·적금처럼 투자 그룹이 아닌 자산에 넣은 돈은 빠져요.':(p.invest||[]).some(v=>num(v)>0)?'월별 투자금액을 직접 정했어요.':'투자금액을 따로 정하지 않아서 수입 × 목표 투자율로 계산했어요.'} 투자자산은 자산 탭의 투자 그룹(주식 평가액 + 예수금) 기준이에요. 전년도 말 잔액은 그 해 12월 기록으로 자동 업데이트되고, 수익은 여기에 매달 투자금을 더하며 월 복리로 계산해요.</p>${p.note?`<p class="note">${esc(p.note)}</p>`:''}</section>`;
   const mw=v=>{const x=Math.round(num(v)/1e4);return x.toLocaleString('ko-KR')};
   const AL=p.alloc||[],asum=Array(12).fill(0);AL.forEach(r=>(r.amounts||[]).forEach((v,i)=>{if(i<12)asum[i]+=num(v)}));
   const anm=r=>{const a=S.assets.get(r.assetId);return a?a.name:(r.name||'삭제된 자산')};
@@ -1117,7 +1125,7 @@ function pBigForm(id){
 function pRateForm(){
   const p=planOf(S.year)||emptyPlan(),cur=invContrib(p);
   openSheet(`${S.year}년 투자 계획`,`<div class="f2"><div class="f"><label>목표 투자율 (%)</label><input id="pr-r" inputmode="decimal" value="${p.investRate||''}" placeholder="예: 50"></div><div class="f"><label>예상 수익률 (연 %)</label><input id="pr-y" inputmode="decimal" value="${p.returnRate||''}" placeholder="예: 7"></div></div>
-  <div class="f"><label>월별 예상 투자금액</label></div>${monthGrid('pv',cur)}
+  ${allocInv(p)?'<p class="note">월별 계획표에 투자 자산 배분이 있어서, 예상 투자금액은 그 배분으로 계산해요. 아래 칸은 배분을 모두 지웠을 때만 쓰여요.</p>':''}<div class="f"><label>월별 예상 투자금액</label></div>${monthGrid('pv',(p.invest||[]).some(v=>num(v)>0)?(p.invest||[]).map(num):planCalc(p).inc.map(v=>Math.round(v*num(p.investRate)/100)))}
   <button class="btn full" type="button" id="pr-auto" style="margin-top:8px">수입 × 목표 투자율로 다시 채우기</button>
   <div class="f"><label>메모</label><input id="pr-n" value="${esc(p.note)}" maxlength="80" placeholder="예: 2월 차 구매"></div>
   <p class="note">수익률은 손실을 예상하면 음수로도 넣을 수 있어요.</p><div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{
