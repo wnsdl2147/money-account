@@ -432,12 +432,14 @@ function rebalHtml(R){
   <p class="note">넣을 금액을 쓰면, 목표보다 모자란 종목부터 채우도록 나눠서 보여줘요. 팔지 않고 사는 것만으로 맞추는 방식이에요.</p></section>`}
 
 // 배당
+const divPM=d=>{d=d||{};const ms=d.months||[],o={};if(d.perMonth){ms.forEach(m=>o[m]=num(d.perMonth[m]))}else if(num(d.dps)&&ms.length){ms.forEach(m=>o[m]=num(d.dps)/ms.length)}return o};
+const divDps=d=>Object.values(divPM(d)).reduce((s,v)=>s+v,0);
 function divHtml(R){
   const di=S.settings.divInfo||{},fx=fxRate(),y=today().slice(0,4),started=today()>=DIV_START;
   const tks=[...new Set(R.map(r=>r.ticker))];
-  const exp=tks.map(t=>{const d=di[t]||{},a=tkQty(t)*num(d.dps)*(tkMarket(t)==='US'?fx:1);return{t,n:tkName(t),dps:num(d.dps),months:d.months||[],a}});
+  const exp=tks.map(t=>{const d=di[t]||{},pm=divPM(d),dps=divDps(d),k=tkQty(t)*(tkMarket(t)==='US'?fx:1);return{t,n:tkName(t),dps,pm,months:Object.keys(pm).map(Number).sort((a,b)=>a-b),a:k*dps,k}});
   const EA=exp.reduce((s,x)=>s+x.a,0),val=R.reduce((s,r)=>s+r.valK,0),cost=R.reduce((s,r)=>s+r.costK,0);
-  const em=Array(12).fill(0);exp.forEach(x=>{const ms=x.months.length?x.months:[];ms.forEach(m=>em[m-1]+=x.a/ms.length)});
+  const em=Array(12).fill(0);exp.forEach(x=>{for(const m in x.pm)em[m-1]+=x.k*x.pm[m]});
   const got=txs().filter(t=>isDiv(t)&&t.date>=DIV_START),gy=got.filter(t=>t.date.startsWith(y+'-')),am=Array(12).fill(0);gy.forEach(t=>am[+t.date.slice(5,7)-1]+=num(t.amount));
   const byT={};got.forEach(t=>{const k=t.ticker||t.memo||t.category;byT[k]=(byT[k]||0)+num(t.amount)});
   return `<section class="card hero"><div class="lab">예상 연 배당 (세전)</div><div class="big num">${won(EA)}</div>
@@ -446,20 +448,28 @@ function divHtml(R){
   <section class="card"><h2>월별 배당 <span class="lk">${y}년</span></h2><svg id="dvc" class="chart" style="width:100%;height:160px" role="img" aria-label="월별 예상 배당과 받은 배당"></svg>
   <div style="display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:4px"><span><i style="display:inline-block;width:10px;height:10px;background:var(--line);vertical-align:middle;margin-right:4px"></i>예상</span><span><i style="display:inline-block;width:10px;height:10px;background:var(--blue);vertical-align:middle;margin-right:4px"></i>받은 배당</span></div>
   <p class="note">${started?`${y}년 받은 배당 <b class="num">${won(gy.reduce((s,t)=>s+num(t.amount),0))}</b> · 2027년부터 누적 <b class="num">${won(got.reduce((s,t)=>s+num(t.amount),0))}</b>`:'받은 배당은 2027년 1월 1일 기록부터 모아서 보여줘요.'} 배당을 받으면 수입 → 배당금 카테고리로, 종목을 골라 기록하세요.</p></section>
-  <section class="card"><h2>종목별 배당 정보</h2>${exp.map(x=>`<button class="li" data-act="divedit" data-v="${esc(x.t)}"><span class="m" style="min-width:0"><span class="t" style="display:block">${esc(x.n)}</span><span class="s" style="display:block">${x.dps?`1주 ${tkMarket(x.t)==='US'?usd(x.dps):won(x.dps)} · ${x.months.length?x.months.join('·')+'월':'지급월 미입력'}`:'배당 정보 입력하기'}${byT[x.t]?` · 받은 배당 ${won(byT[x.t])}`:''}</span></span><span class="a num">${x.a?won(x.a):''}</span></button>`).join('')||'<div class="empty">보유 종목이 없어요.</div>'}
+  <section class="card"><h2>종목별 배당 정보</h2>${exp.map(x=>`<button class="li" data-act="divedit" data-v="${esc(x.t)}"><span class="m" style="min-width:0"><span class="t" style="display:block">${esc(x.n)}</span><span class="s" style="display:block">${x.dps?`연 1주 ${tkMarket(x.t)==='US'?usd(x.dps):won(x.dps)} · ${x.months.length?x.months.join('·')+'월':'지급월 미입력'}`:'배당 정보 입력하기'}${byT[x.t]?` · 받은 배당 ${won(byT[x.t])}`:''}</span></span><span class="a num">${x.a?won(x.a):''}</span></button>`).join('')||'<div class="empty">보유 종목이 없어요.</div>'}
   <p class="note">1주당 연간 배당금은 증권사 앱의 '배당' 정보(최근 1년 분배금 합계)를 보고 넣으면 돼요. 국내 ETF는 원, 미국 종목은 달러로 넣어요.</p></section>`}
 function divDraw(){const di=S.settings.divInfo||{},fx=fxRate(),y=today().slice(0,4);const em=Array(12).fill(0);
-  [...new Set([...S.holdings.values()].map(h=>h.ticker))].forEach(t=>{const d=di[t]||{},ms=d.months||[];if(!ms.length)return;const a=tkQty(t)*num(d.dps)*(tkMarket(t)==='US'?fx:1);ms.forEach(m=>em[m-1]+=a/ms.length)});
+  [...new Set([...S.holdings.values()].map(h=>h.ticker))].forEach(t=>{const pm=divPM(di[t]),k=tkQty(t)*(tkMarket(t)==='US'?fx:1);for(const m in pm)em[m-1]+=k*pm[m]});
   const am=Array(12).fill(0);txs().filter(t=>isDiv(t)&&t.date>=DIV_START&&t.date.startsWith(y+'-')).forEach(t=>am[+t.date.slice(5,7)-1]+=num(t.amount));
   barChart($('#dvc'),em.map((_,i)=>(i+1)+'월'),[{color:'var(--line)',vals:em},{color:'var(--blue)',vals:am}],false)}
-function divForm(t){const d=(S.settings.divInfo||{})[t]||{},us=tkMarket(t)==='US';let ms=[...(d.months||[])];
-  openSheet(`${tkName(t)} 배당 정보`,`<div class="f"><label>1주당 연간 배당금 (${us?'달러':'원'})</label><input id="dv-a" inputmode="decimal" value="${d.dps||''}" placeholder="${us?'예: 0.35':'예: 230'}"></div>
-  <div class="f"><label>지급월 (여러 개 선택)</label><div class="chips" id="dv-m"></div></div>
-  <p class="note">국내 월배당 ETF는 12개월 모두, 분기 배당은 보통 1·4·7·10월이나 3·6·9·12월이에요. 정확한 지급월은 증권사 앱에서 확인해 주세요.</p>
+function divForm(t){const d=(S.settings.divInfo||{})[t]||{},us=tkMarket(t)==='US',cur=us?'달러':'원';let ms=[...(d.months||[])],pm={...divPM(d)};
+  const inp='style="min-height:44px;width:120px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;text-align:right"';
+  openSheet(`${tkName(t)} 배당 정보`,`<div class="f"><label>지급월 (여러 개 선택)</label><div class="chips" id="dv-m"></div></div>
+  <div class="f"><label>달마다 1주당 배당금 (${cur})</label><div id="dv-a"></div></div>
+  <div class="tools" style="display:flex;gap:8px;align-items:center"><input id="dv-all" inputmode="decimal" placeholder="같은 금액" ${inp}><button class="btn" type="button" id="dv-fill">선택한 달 모두 채우기</button></div>
+  <p class="note" id="dv-sum"></p>
+  <p class="note">월마다 금액이 다르면 달마다 따로 넣으세요. 증권사 앱의 배당(분배금) 내역에서 최근 1년치 1주당 금액을 보고 넣으면 돼요.</p>
   <div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{
-    mount(){const p=()=>{$('#dv-m').innerHTML=Array.from({length:12},(_,i)=>`<button type="button" class="chip ${ms.includes(i+1)?'on':''}" data-m="${i+1}">${i+1}월</button>`).join('')};p();
-      $('#dv-m').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=+b.dataset.m;ms=ms.includes(m)?ms.filter(x=>x!==m):[...ms,m].sort((a,b2)=>a-b2);p()})},
-    async save(){const dps=num(val('dv-a'));try{await saveSettings({divInfo:{...(S.settings.divInfo||{}),[t]:{dps,months:ms}}});closeSheet();toast('저장했어요.')}catch(e){fail(e)}}})}
+    mount(){const sum=()=>{const tot=ms.reduce((s,m)=>s+num(pm[m]),0);$('#dv-sum').textContent=ms.length?`연간 1주당 합계 ${us?usd(tot):won(tot)} · 지금 ${fmt(tkQty(t))}주 기준 연 ${won(tot*tkQty(t)*(us?fxRate():1))}`:'지급월을 먼저 골라 주세요.'};
+      const p=()=>{$('#dv-m').innerHTML=Array.from({length:12},(_,i)=>`<button type="button" class="chip ${ms.includes(i+1)?'on':''}" data-m="${i+1}">${i+1}월</button>`).join('');
+        $('#dv-a').innerHTML=ms.length?ms.map(m=>`<div class="mrow"><span>${m}월</span><input data-pm="${m}" inputmode="decimal" value="${pm[m]!=null&&num(pm[m])?+num(pm[m]).toFixed(4):''}" placeholder="0" ${inp}></div>`).join(''):'<p class="note" style="margin:0">위에서 지급월을 고르면 달마다 입력 칸이 생겨요.</p>';sum()};p();
+      $('#dv-m').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=+b.dataset.m;ms=ms.includes(m)?ms.filter(x=>x!==m):[...ms,m].sort((a,b2)=>a-b2);p()});
+      $('#dv-a').addEventListener('input',e=>{const i=e.target.closest('[data-pm]');if(i){pm[i.dataset.pm]=num(i.value);sum()}});
+      $('#dv-fill').addEventListener('click',()=>{const v=num(val('dv-all'));ms.forEach(m=>pm[m]=v);p()})},
+    async save(){const perMonth={};ms.forEach(m=>perMonth[m]=num(pm[m]));const dps=ms.reduce((s,m)=>s+perMonth[m],0);
+      try{await saveSettings({divInfo:{...(S.settings.divInfo||{}),[t]:{months:ms,perMonth,dps}}});closeSheet();toast('저장했어요.')}catch(e){fail(e)}}})}
 function targetForm(){const R=stockRows(),tk=[...new Set(R.map(r=>r.ticker))],tg=S.settings.targets||{};
   openSheet('목표 비중',`<p class="note">종목별로 원하는 비중(%)을 넣으세요. 합계가 100%가 되게 맞추면 좋아요.</p>${tk.map(t=>`<div class="mrow"><span>${esc(tkName(t))}</span><input data-tg="${esc(t)}" class="num" inputmode="decimal" value="${tg[t]||''}" placeholder="%" style="min-height:44px;width:90px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px"></div>`).join('')}<p class="note" id="tg-sum"></p>
   <div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{
@@ -469,7 +479,8 @@ function targetForm(){const R=stockRows(),tk=[...new Set(R.map(r=>r.ticker))],tg
 // 세금
 function taxHtml(R){
   const ts=taxSet(),y=today().slice(0,4),fx=fxRate(),A=invAssets(),inY=t=>String(t.date).startsWith(y+'-');
-  const contrib=a=>txs().filter(t=>t.type==='transfer'&&t.toAssetId===a.id&&inY(t)&&!isInv(S.assets.get(t.assetId))).reduce((s,t)=>s+num(t.amount),0)+txs().filter(t=>t.type==='transfer'&&t.toAssetId===a.id&&inY(t)&&isInv(S.assets.get(t.assetId))&&taxType(S.assets.get(t.assetId))!==taxType(a)).reduce((s,t)=>s+num(t.amount),0);
+  const contribRec=a=>txs().filter(t=>t.type==='transfer'&&t.toAssetId===a.id&&inY(t)&&!isInv(S.assets.get(t.assetId))).reduce((s,t)=>s+num(t.amount),0)+txs().filter(t=>t.type==='transfer'&&t.toAssetId===a.id&&inY(t)&&isInv(S.assets.get(t.assetId))&&taxType(S.assets.get(t.assetId))!==taxType(a)).reduce((s,t)=>s+num(t.amount),0);
+  const CM=(S.settings.contribManual||{})[y]||{},contrib=a=>CM[a.id]!=null?num(CM[a.id]):contribRec(a),cTag=a=>CM[a.id]!=null?' (직접 입력)':'';
   const rz=(a,yy)=>[...S.trades.values()].filter(r=>r.side==='sell'&&r.assetId===a.id&&(!yy||String(r.date).startsWith(yy+'-'))).reduce((s,r)=>s+num(r.realized)*(r.market==='US'?(num(r.fx)||fx):1),0);
   const dv=(a,yy)=>txs().filter(t=>isDiv(t)&&t.assetId===a.id&&(!yy||inY(t))).reduce((s,t)=>s+num(t.amount),0);
   const bar=(v,lim)=>`<div class="track" style="margin:6px 0 4px"><i class="${v>lim?'over':''}" style="width:${Math.min(100,Math.max(0,v/lim*100))}%"></i></div>`;
@@ -477,18 +488,18 @@ function taxHtml(R){
   ${A.map(a=>`<div class="bt" style="font-size:14px"><span>${esc(a.name)}</span><span class="tag">${TAXK[taxType(a)]}</span></div>`).join('')}</section>`;
   // ISA
   for(const a of A.filter(x=>taxType(x)==='isa')){const inf=acctInfo(a),r=rz(a),d=dv(a),net=inf.pl+r+d,lim=ts.isaKind==='seomin'?4e6:2e6,ex=Math.max(0,net-lim),c=contrib(a);
-    h+=`<section class="card"><h2>${esc(a.name)} <span class="lk">ISA</span></h2>
+    h+=`<section class="card"><h2>${esc(a.name)} <button class="lk" data-act="contrib">납입액 입력</button></h2>
     <div class="bt num"><span>지금 해지하면 순이익</span><b class="${cls(net)}">${sgn(net)}원</b></div>${bar(Math.max(0,net),lim)}
     <div class="bt num" style="font-size:13px"><span class="mute">평가손익 ${sgn(inf.pl)} · 실현 ${sgn(r)} · 배당 ${sgn(d)}</span><span class="mute">한도 ${short(lim)}</span></div>
-    <div class="kv" style="margin-top:10px"><div><span>비과세 남은 여유</span><b class="num">${won(Math.max(0,lim-Math.max(0,net)))}</b></div><div><span>예상 세금 (초과분 9.9%)</span><b class="num">${won(ex*0.099)}</b></div><div><span>${y}년 납입</span><b class="num">${won(c)} / 2,000만</b></div></div>
+    <div class="kv" style="margin-top:10px"><div><span>비과세 남은 여유</span><b class="num">${won(Math.max(0,lim-Math.max(0,net)))}</b></div><div><span>예상 세금 (초과분 9.9%)</span><b class="num">${won(ex*0.099)}</b></div><div><span>${y}년 납입${cTag(a)}</span><b class="num">${won(c)} / 2,000만</b></div></div>
     <p class="note">ISA는 계좌 안의 이익과 손실을 합친 순이익에서 비과세 한도를 빼고, 넘는 부분만 9.9%로 분리과세돼요. 의무 가입 3년을 채우고 만기에 해지할 때 적용돼요. ${a.openDate?`개설일 ${esc(a.openDate)} → 3년 충족일 ${esc(String(+a.openDate.slice(0,4)+3)+a.openDate.slice(4))}.`:''}</p></section>`}
   // 연금
   const PA=A.filter(x=>taxType(x)==='pension'),IA=A.filter(x=>taxType(x)==='irp');
   if(PA.length||IA.length){const pc=PA.reduce((s,a)=>s+contrib(a),0),ic=IA.reduce((s,a)=>s+contrib(a),0),pe=Math.min(pc,6e6),ie=Math.min(ic,9e6-pe),el=pe+ie,cr=el*ts.pensionRate/100;
-    h+=`<section class="card"><h2>연금 세액공제 <span class="lk">${y}년</span></h2>
-    <div class="bt num"><span>올해 납입 (공제 대상)</span><b>${won(el)} / ${IA.length?'900만':'600만'}</b></div>${bar(el,IA.length?9e6:6e6)}
+    h+=`<section class="card"><h2>연금 세액공제 ${y}년 <button class="lk" data-act="contrib">납입액 입력</button></h2>
+    <div class="bt num"><span>올해 납입 (공제 대상)${[...PA,...IA].some(a=>CM[a.id]!=null)?' · 직접 입력':''}</span><b>${won(el)} / ${IA.length?'900만':'600만'}</b></div>${bar(el,IA.length?9e6:6e6)}
     <div class="kv" style="margin-top:10px"><div><span>예상 세액공제</span><b class="num inc">${won(cr)}</b></div><div><span>남은 공제 한도</span><b class="num">${won(Math.max(0,(IA.length?9e6:6e6)-el))}</b></div><div><span>한도 채우면 추가 환급</span><b class="num">${won(Math.max(0,(IA.length?9e6:6e6)-el)*ts.pensionRate/100)}</b></div></div>
-    <p class="note">연금저축은 연 600만 원, IRP를 합치면 900만 원까지 납입액의 ${ts.pensionRate}%를 연말정산에서 돌려받아요. 12월 31일까지 입금된 금액만 인정되고, 납입액은 이 계좌로 이체한 기록으로 계산해요.</p></section>`}
+    <p class="note">연금저축은 연 600만 원, IRP를 합치면 900만 원까지 납입액의 ${ts.pensionRate}%를 연말정산에서 돌려받아요. 12월 31일까지 입금된 금액만 인정되고, 납입액은 이 계좌로 이체한 기록으로 계산하고, '납입액 입력'으로 올해 총 납입액을 직접 넣으면 그 값을 써요.</p></section>`}
   // 해외주식 (일반 계좌)
   const GA=A.filter(x=>taxType(x)==='general'),usR=R.filter(r=>r.market==='US'&&GA.some(a=>a.id===(r.accountId||''))),ur=usR.reduce((s,r)=>s+(r.plK||0),0);
   const usz=[...S.trades.values()].filter(r=>r.side==='sell'&&r.market==='US'&&String(r.date).startsWith(y+'-')&&GA.some(a=>a.id===r.assetId)).reduce((s,r)=>s+num(r.realized)*(num(r.fx)||fx),0);
@@ -507,6 +518,12 @@ function taxHtml(R){
   <p class="note">1년 이자와 배당이 2,000만 원을 넘으면 넘는 부분이 다른 소득과 합쳐 과세돼요. ISA·연금 계좌 안의 배당은 빠져요. 기록된 금액은 세후일 수 있어 실제 기준(세전)보다 조금 작게 보여요.</p></section>
   <p class="note" style="padding:0 4px">세율과 한도는 2026년 기준이에요. 2027년부터 ISA 미사용 한도 이월 폐지 등 개편안이 국회를 통과하면 바뀔 수 있어요. 참고용 계산이며, 실제 신고는 증권사 자료로 확인해 주세요.</p>`;
   return h}
+function contribForm(){const y=today().slice(0,4),CM=(S.settings.contribManual||{})[y]||{},A=invAssets().filter(a=>taxType(a)!=='general');
+  openSheet(`${y}년 납입액 직접 입력`,`<p class="note">앱에 이체 기록이 없는 납입까지 합친 <b>올해 총 납입액</b>을 넣으세요. 비워 두면 이체 기록으로 계산해요.</p>
+  ${A.map(a=>`<div class="mrow"><span>${esc(a.name)} <span class="tag">${TAXK[taxType(a)]}</span></span><input data-cm="${esc(a.id)}" class="num" inputmode="numeric" data-money value="${CM[a.id]!=null?fmt(CM[a.id]):''}" placeholder="기록 기준" style="min-height:44px;width:140px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;text-align:right"></div>`).join('')||'<div class="empty">ISA·연금 계좌가 없어요. 자산 탭에서 계좌 유형을 정해 주세요.</div>'}
+  <p class="note">새해가 되면 그해 값은 비어 있는 상태로 시작해서, 이체 기록으로 다시 계산해요.</p>
+  <div class="btns"><button class="btn pri" data-sact="save">저장</button></div>`,{mount:fmtInput,
+    async save(){const o={};document.querySelectorAll('#shb [data-cm]').forEach(i=>{if(i.value.trim())o[i.dataset.cm]=num(i.value)});try{await saveSettings({contribManual:{...(S.settings.contribManual||{}),[y]:o}});closeSheet();toast('저장했어요.')}catch(e){fail(e)}}})}
 function taxForm(){const ts=taxSet();
   openSheet('세금 설정',`<div class="f"><label>ISA 유형</label><select id="tx-isa">${opt('general','일반형 (비과세 200만 원)',ts.isaKind!=='seomin')}${opt('seomin','서민형 (비과세 400만 원)',ts.isaKind==='seomin')}</select></div>
   <div class="f"><label>연금 세액공제율</label><select id="tx-pr">${opt('13.2','13.2% (총급여 5,500만 원 초과)',num(ts.pensionRate)!==16.5)}${opt('16.5','16.5% (총급여 5,500만 원 이하)',num(ts.pensionRate)===16.5)}</select></div>
@@ -1184,6 +1201,7 @@ document.addEventListener('click',e=>{
   if(a==='divedit')return divForm(b.dataset.v);
   if(a==='targets')return targetForm();
   if(a==='taxset')return taxForm();
+  if(a==='contrib')return contribForm();
   if(a==='addtrade')return tradeForm();
   if(a==='edittrade')return tradeForm(S.trades.get(id));
   if(a==='prices')return priceForm();
